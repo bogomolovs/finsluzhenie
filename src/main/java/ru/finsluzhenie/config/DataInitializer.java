@@ -5,15 +5,11 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import ru.finsluzhenie.model.AppUser;
-import ru.finsluzhenie.model.ExpenseCategory;
-import ru.finsluzhenie.model.IncomeCategory;
-import ru.finsluzhenie.model.SystemSetting;
-import ru.finsluzhenie.model.UserRole;
-import ru.finsluzhenie.repository.AppUserRepository;
-import ru.finsluzhenie.repository.ExpenseCategoryRepository;
-import ru.finsluzhenie.repository.IncomeCategoryRepository;
-import ru.finsluzhenie.repository.SystemSettingRepository;
+import ru.finsluzhenie.controller.PeriodClosingController;
+import ru.finsluzhenie.model.*;
+import ru.finsluzhenie.repository.*;
+
+import java.time.LocalDate;
 import java.util.Optional;
 
 import java.util.List;
@@ -53,7 +49,7 @@ public class DataInitializer {
     /**
      * Ожидаемая версия схемы базы данных (v4 включает таблицу пользователей {@code app_users}).
      */
-    public static final int EXPECTED_DB_VERSION = 4;
+    public static final int EXPECTED_DB_VERSION = 5;
 
     // Логин первоначального кассира из конфигурации / переменных окружения
     @Value("${app.security.username:kassir}")
@@ -80,7 +76,8 @@ public class DataInitializer {
                                           SystemSettingRepository settingRepo,
                                           AppUserRepository appUserRepo,
                                           PasswordEncoder passwordEncoder,
-                                          ServiceTools serviceTools) {
+                                          ServiceTools serviceTools,
+                                          ClosedPeriodRepository closedPeriodRepo) {
         return args -> {
             // 1. Инициализация или актуализация версии схемы базы данных
             Optional<SystemSetting> versionOpt = settingRepo.findById(DB_VERSION_KEY);
@@ -102,6 +99,25 @@ public class DataInitializer {
                     settingRepo.save(versionSetting);
                 }
             }
+            // 1.1. Автоматическая миграция старой одиночной даты закрытия периода в таблицу closed_periods (схема v5)
+            settingRepo.findById(PeriodClosingController.LOCK_DATE_KEY).ifPresent(oldSetting -> {
+                try {
+                    LocalDate oldLockDate = LocalDate.parse(oldSetting.getValue().trim());
+                    if (closedPeriodRepo.count() == 0) {
+                        // Переносим прежнее закрытие как интервал с начала учёта по oldLockDate включительно
+                        closedPeriodRepo.save(new ClosedPeriod(
+                                LocalDate.of(2000, 1, 1),
+                                oldLockDate,
+                                "Перенесено при обновлении на схему v5"
+                        ));
+                        serviceTools.log("Миграция v5: старая дата закрытия по " + oldLockDate + " перенесена в таблицу closed_periods.");
+                    }
+                    settingRepo.delete(oldSetting);
+                } catch (Exception e) {
+                    serviceTools.log("Предупреждение при миграции даты закрытия: " + e.getMessage());
+                }
+            });
+
             // 2. Инициализация базового справочника категорий расходов, если таблица пуста
             if (expenseCategoryRepo.count() == 0) {
                 expenseCategoryRepo.saveAll(List.of(

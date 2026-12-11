@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import ru.finsluzhenie.config.DataInitializer;
 import ru.finsluzhenie.config.ServiceTools;
+import ru.finsluzhenie.model.ClosedPeriod;
 import ru.finsluzhenie.model.PaymentMethod;
 import ru.finsluzhenie.model.Transaction;
 import ru.finsluzhenie.service.CategoryService;
@@ -17,6 +18,9 @@ import ru.finsluzhenie.service.TransactionService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import ru.finsluzhenie.model.UserRole;
 import ru.finsluzhenie.service.UserService;
@@ -178,7 +182,6 @@ public class MainController {
         model.addAttribute("usedCategoryIds", meta.usedExpenseCategoryIds());
         model.addAttribute("usedIncomeCategoryIds", meta.usedIncomeCategoryIds());
 
-        model.addAttribute("lockDate", periodLockService.getLockDate());
         model.addAttribute("appVersion", DataInitializer.APP_VERSION);
         model.addAttribute("dbVersion", periodLockService.getActualDbVersion());
         model.addAttribute("expectedDbVersion", DataInitializer.EXPECTED_DB_VERSION);
@@ -187,6 +190,16 @@ public class MainController {
         // Список пользователей и ролей для раздела «Управление пользователями» в окне Сервис
         model.addAttribute("users", userService.getAllUsers());
         model.addAttribute("userRoles", UserRole.values());
+
+        // Список закрытых периодов и набор ID транзакций текущей страницы, попавших в закрытые интервалы
+        List<ClosedPeriod> closedPeriods = periodLockService.getAllClosedPeriods();
+        model.addAttribute("closedPeriods", closedPeriods);
+
+        Set<Long> closedTransactionIds = txPage.getContent().stream()
+                .filter(t -> closedPeriods.stream().anyMatch(p -> !t.getDate().isBefore(p.getStartDate()) && !t.getDate().isAfter(p.getEndDate())))
+                .map(Transaction::getId)
+                .collect(Collectors.toSet());
+        model.addAttribute("closedTransactionIds", closedTransactionIds);
 
         // Предупреждение при попытке доступа к закрытому разделу (403 Forbidden)
         if (accessDenied) {
@@ -371,12 +384,20 @@ public class MainController {
     @GetMapping("/advance/{id}")
     public String advanceDetails(@PathVariable Long id, Model model) {
         TransactionService.AdvanceDetailsDto details = transactionService.getAdvanceDetails(id);
+        List<ClosedPeriod> closedPeriods = periodLockService.getAllClosedPeriods();
+
+        // Собираем ID дочерних чеков подотчёта, попавших в закрытые периоды
+        Set<Long> closedChildIds = details.children().stream()
+                .filter(ch -> closedPeriods.stream().anyMatch(p -> !ch.getDate().isBefore(p.getStartDate()) && !ch.getDate().isAfter(p.getEndDate())))
+                .map(Transaction::getId)
+                .collect(Collectors.toSet());
+
         model.addAttribute("parent", details.parent());
         model.addAttribute("children", details.children());
         model.addAttribute("spent", details.spent());
         model.addAttribute("remaining", details.remaining());
-        model.addAttribute("lockDate", periodLockService.getLockDate());
         model.addAttribute("isLocked", periodLockService.isDateLocked(details.parent().getDate()));
+        model.addAttribute("closedChildIds", closedChildIds);
         model.addAttribute("currentDate", LocalDate.now());
         model.addAttribute("categories", categoryService.getActiveExpenseCategoriesWithoutAdvance());
         return "advance";

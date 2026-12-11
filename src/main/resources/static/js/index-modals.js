@@ -114,3 +114,23 @@ function openIncomeCatModal(btn) {
     document.getElementById('incomeCatDeleteForm').action = '/income-category/delete/' + id;
     document.getElementById('incomeCatModal').style.display = 'flex';
 }
+/**
+ * Автоматически заполняет поля даты начала, даты окончания и примечания
+ * в модальном окне закрытия периода при нажатии на кнопку быстрого выбора квартала (I–IV кв.).
+ *
+ * @param {number} year - календарный год (например, 2026)
+ * @param {number} q - порядковый номер квартала (от 1 до 4)
+ */
+function fillQuarter(year, q) {
+    const quarters = {
+        1: { start: `${year}-01-01`, end: `${year}-03-31`, name: `I квартал ${year}` },
+        2: { start: `${year}-04-01`, end: `${year}-06-30`, name: `II квартал ${year}` },
+        3: { start: `${year}-07-01`, end: `${year}-09-30`, name: `III квартал ${year}` },
+        4: { start: `${year}-10-01`, end: `${year}-12-31`, name: `IV квартал ${year}` }
+    };
+    const item = quarters[q];
+    if (!item) return;
+    document.getElementById('pcStartDate').value = item.start;
+    document.getElementById('pcEndDate').value = item.end;
+    document.getElementById('pcComment').value = item.name;
+}

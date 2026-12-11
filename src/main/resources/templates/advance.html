@@ -158,10 +158,8 @@
                 🔒 Подотчёт закрыт для редактирования
             </div>
             <div class="card-body" style="color: #555; font-size: 14px; line-height: 1.5;">
-                Этот подотчёт относится к закрытому периоду (по
-                <strong th:text="${#temporals.format(lockDate, 'dd.MM.yyyy')}"></strong>
-                включительно).<br>
-                Добавление новых чеков и удаление существующих позиций заблокировано.
+                Дата этого подотчёта входит в закрытый расчётный период.<br>
+                Добавление новых чеков, редактирование и удаление позиций заблокировано.
             </div>
         </div>
 
@@ -195,9 +193,8 @@
                             th:text="'−' + ${#numbers.formatDecimal(ch.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
                         <td class="text-right" style="white-space: nowrap;">
 
-                            <!-- Если подотчёт ОТКРЫТ (и сам чек не в закрытом периоде) — показываем кнопки редактирования ✎ и удаления ✕ только Кассиру -->
-                            <th:block th:unless="${!#authorization.expression('hasRole(''CASHIER'')') or isLocked or (lockDate != null and !ch.date.isAfter(lockDate))}">
-                                <button type="button"
+                            <!-- Если подотчёт ОТКРЫТ и сам чек НЕ в закрытом периоде -->
+                            <th:block th:unless="${!#authorization.expression('hasRole(''CASHIER'')') or isLocked or closedChildIds.contains(ch.id)}">                                <button type="button"
                                         class="btn btn-edit"
                                         style="margin-right:4px;"
                                         title="Редактировать"
@@ -219,8 +216,8 @@
 
 
                             <!-- Если подотчёт или чек ЗАКРЫТЫ — показываем значок замка 🔒 -->
-                            <span th:if="${isLocked or (lockDate != null and !ch.date.isAfter(lockDate))}"
-                                  th:title="'Позиция в закрытом периоде (по ' + ${#temporals.format(lockDate, 'dd.MM.yyyy')} + ')'"
+                            <span th:if="${isLocked or closedChildIds.contains(ch.id)}"
+                                  title="Позиция находится в закрытом расчётном периоде"
                                   style="color: #888; font-size: 14px; cursor: help;">🔒</span>
                         </td>
                     </tr>

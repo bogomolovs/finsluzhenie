@@ -4,18 +4,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.finsluzhenie.config.DataInitializer;
 import ru.finsluzhenie.config.ServiceTools;
-import ru.finsluzhenie.controller.PeriodClosingController;
+import ru.finsluzhenie.model.ClosedPeriod;
 import ru.finsluzhenie.model.SystemSetting;
+import ru.finsluzhenie.repository.ClosedPeriodRepository;
 import ru.finsluzhenie.repository.SystemSettingRepository;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
 
 /**
- * Сервис регламентного закрытия периодов и контроля совместимости схемы БД.
+ * Сервис регламентного закрытия расчётных периодов и контроля совместимости схемы БД.
  * Отвечает за:
- * - установку и снятие даты запрета редактирования операций;
- * - проверку дат операций (запрет закрытых периодов и будущих дат);
+ * - добавление и удаление закрытых интервалов дат (кварталов, месяцев, произвольных периодов);
+ * - проверку дат операций (запрет закрытых интервалов и будущих дат);
  * - сверку фактической версии схемы БД с ожидаемой версией ПО.
  */
 @Service
@@ -23,84 +26,97 @@ public class PeriodLockService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private final SystemSettingRepository settingRepo;
+    private final ClosedPeriodRepository closedPeriodRepo;
     private final ServiceTools serviceTools;
 
-    public PeriodLockService(SystemSettingRepository settingRepo, ServiceTools serviceTools) {
+    public PeriodLockService(SystemSettingRepository settingRepo,
+                             ClosedPeriodRepository closedPeriodRepo,
+                             ServiceTools serviceTools) {
         this.settingRepo = settingRepo;
+        this.closedPeriodRepo = closedPeriodRepo;
         this.serviceTools = serviceTools;
     }
 
     /**
-     * Устанавливает дату закрытия периода в таблице system_settings (или снимает её, если передан null).
+     * Возвращает список всех закрытых периодов (от свежих к ранним).
      */
-    @Transactional
-    public String setLockDate(LocalDate lockDate) {
-        if (lockDate != null) {
-            settingRepo.save(new SystemSetting(PeriodClosingController.LOCK_DATE_KEY, lockDate.toString()));
-            String formatted = lockDate.format(DATE_FMT);
-            serviceTools.log("Закрытие периода: установлена дата запрета редактирования по " + formatted + " включительно");
-            return "Период закрыт по " + formatted + " включительно.";
-        } else {
-            settingRepo.deleteById(PeriodClosingController.LOCK_DATE_KEY);
-            serviceTools.log("Закрытие периода: дата запрета редактирования снята (все периоды открыты)");
-            return "Запрет редактирования периодов снят.";
-        }
+    public List<ClosedPeriod> getAllClosedPeriods() {
+        return closedPeriodRepo.findAllByOrderByStartDateDescEndDateDesc();
     }
 
     /**
-     * Полностью снимает ограничение на редактирование периодов.
+     * Добавляет новый закрытый период (интервал дат «с — по» включительно).
      */
     @Transactional
-    public boolean clearLockDate() {
-        if (settingRepo.existsById(PeriodClosingController.LOCK_DATE_KEY)) {
-            settingRepo.deleteById(PeriodClosingController.LOCK_DATE_KEY);
-            serviceTools.log("Закрытие периода: дата запрета редактирования снята (все периоды открыты)");
+    public String addClosedPeriod(LocalDate startDate, LocalDate endDate, String comment) {
+        if (startDate == null || endDate == null) {
+            throw new IllegalArgumentException("Необходимо указать обе даты: начало и окончание периода!");
+        }
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("Дата начала периода не может быть позже даты окончания!");
+        }
+        if (closedPeriodRepo.existsOverlappingPeriod(startDate, endDate)) {
+            throw new IllegalArgumentException("Указанный интервал пересекается с уже закрытым периодом!");
+        }
+
+        String cleanComment = (comment != null && !comment.trim().isEmpty()) ? comment.trim() : null;
+        closedPeriodRepo.save(new ClosedPeriod(startDate, endDate, cleanComment));
+
+        String periodStr = startDate.format(DATE_FMT) + " — " + endDate.format(DATE_FMT)
+                + (cleanComment != null ? " (" + cleanComment + ")" : "");
+        serviceTools.log("Закрытие периода: добавлен закрытый интервал " + periodStr);
+        return "Период " + periodStr + " закрыт для редактирования.";
+    }
+
+    /**
+     * Удаляет (открывает) выбранный закрытый период по его идентификатору.
+     */
+    @Transactional
+    public boolean deleteClosedPeriod(Long id) {
+        Optional<ClosedPeriod> periodOpt = closedPeriodRepo.findById(id);
+        if (periodOpt.isPresent()) {
+            ClosedPeriod p = periodOpt.get();
+            closedPeriodRepo.delete(p);
+            String periodStr = p.getStartDate().format(DATE_FMT) + " — " + p.getEndDate().format(DATE_FMT);
+            serviceTools.log("Закрытие периода: открыт (удалён) период " + periodStr);
             return true;
         }
         return false;
     }
 
     /**
-     * Считывает текущую дату закрытия периода из настроек БД (null, если все периоды открыты).
+     * Возвращает true, если указанная дата попадает хотя бы в один закрытый период (включительно).
      */
-    public LocalDate getLockDate() {
-        return settingRepo.findById(PeriodClosingController.LOCK_DATE_KEY)
-                .map(s -> {
-                    try {
-                        return LocalDate.parse(s.getValue());
-                    } catch (Exception e) {
-                        return null;
-                    }
-                })
-                .orElse(null);
+    public boolean isDateLocked(LocalDate date) {
+        return date != null && closedPeriodRepo.isDateInClosedPeriod(date);
     }
 
     /**
-     * Возвращает true, если указанная дата попадает в закрытый период (меньше или равна lockDate).
+     * Находит закрытый период для указанной даты (для подсказок в интерфейсе).
      */
-    public boolean isDateLocked(LocalDate date) {
-        LocalDate lockDate = getLockDate();
-        return lockDate != null && date != null && !date.isAfter(lockDate);
+    public Optional<ClosedPeriod> findPeriodForDate(LocalDate date) {
+        return (date != null) ? closedPeriodRepo.findFirstMatchingPeriod(date) : Optional.empty();
     }
 
     /**
      * Формирует понятное сообщение об отказе при попытке изменить закрытый период.
      */
-    public String getLockedMessage() {
-        LocalDate lockDate = getLockDate();
-        String formatted = (lockDate != null) ? lockDate.format(DATE_FMT) : "";
-        return "Операция отклонена: период закрыт по " + formatted + " включительно.";
+    public String getLockedMessage(LocalDate date) {
+        return findPeriodForDate(date)
+                .map(p -> "Операция отклонена: дата " + date.format(DATE_FMT) + " входит в закрытый период ("
+                        + p.getStartDate().format(DATE_FMT) + " — " + p.getEndDate().format(DATE_FMT) + ").")
+                .orElse("Операция отклонена: выбранная дата относится к закрытому периоду.");
     }
 
     /**
-     * Комплексная проверка даты перед сохранением операции: запрещает будущие даты и закрытый период.
+     * Комплексная проверка даты перед сохранением операции: запрещает будущие даты и закрытые интервалы.
      */
     public void validateDateAllowed(LocalDate date) {
         if (date != null && date.isAfter(LocalDate.now())) {
             throw new IllegalArgumentException("Нельзя указывать дату в будущем!");
         }
         if (isDateLocked(date)) {
-            throw new IllegalArgumentException(getLockedMessage());
+            throw new IllegalArgumentException(getLockedMessage(date));
         }
     }
 

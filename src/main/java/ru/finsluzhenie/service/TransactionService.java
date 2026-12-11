@@ -334,7 +334,10 @@ public class TransactionService {
         // Проверяем, что ни старая, ни новая дата операции не попадают в закрытый расчётный период
         if (periodLockService.isDateLocked(t.getDate()) || (date != null && periodLockService.isDateLocked(date))) {
             serviceTools.log("Отказ в редактировании операции ID=" + id + ": период закрыт для изменений.");
-            throw new IllegalArgumentException(periodLockService.getLockedMessage());
+            // Определяем, какая из двух дат (старая или новая) нарушает запрет, и передаём её для текста ошибки
+            LocalDate lockedDate = periodLockService.isDateLocked(t.getDate()) ? t.getDate() : date;
+            throw new IllegalArgumentException(periodLockService.getLockedMessage(lockedDate));
+
         }
 
         // Сохраняем старые значения полей для формирования истории изменений в логе
@@ -423,7 +426,7 @@ public class TransactionService {
 
         if (periodLockService.isDateLocked(t.getDate())) {
             serviceTools.log("Отказ в удалении операции ID=" + id + ": период закрыт для изменений.");
-            throw new IllegalArgumentException(periodLockService.getLockedMessage());
+            throw new IllegalArgumentException(periodLockService.getLockedMessage(t.getDate()));
         }
 
         String type = t.isIncome() ? "приход" : "расход";
@@ -492,7 +495,8 @@ public class TransactionService {
         }
         if (periodLockService.isDateLocked(parent.getDate()) || periodLockService.isDateLocked(effectiveDate)) {
             serviceTools.log("Отказ в добавлении позиции в подотчет ID=" + parentId + ": период закрыт для изменений.");
-            throw new IllegalArgumentException(periodLockService.getLockedMessage());
+            LocalDate lockedDate = periodLockService.isDateLocked(parent.getDate()) ? parent.getDate() : effectiveDate;
+            throw new IllegalArgumentException(periodLockService.getLockedMessage(lockedDate));
         }
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             serviceTools.log("Ошибка добавления позиции в подотчет ID=" + parentId + ": указана некорректная сумма (" + amount + ")");
@@ -562,8 +566,12 @@ public class TransactionService {
                 || (date != null && periodLockService.isDateLocked(date))
                 || periodLockService.isDateLocked(child.getParentTransaction().getDate())) {
             serviceTools.log("Отказ в редактировании позиции ID=" + childId + " подотчета ID=" + parentId + ": период закрыт.");
-            throw new IllegalArgumentException(periodLockService.getLockedMessage());
+            LocalDate lockedDate = periodLockService.isDateLocked(child.getDate())
+                    ? child.getDate()
+                    : (date != null && periodLockService.isDateLocked(date) ? date : child.getParentTransaction().getDate());
+            throw new IllegalArgumentException(periodLockService.getLockedMessage(lockedDate));
         }
+
 
         // Сохраняем прежние значения для формирования истории изменений
         LocalDate oldDate = child.getDate();
@@ -622,8 +630,12 @@ public class TransactionService {
         if (periodLockService.isDateLocked(child.getDate())
                 || periodLockService.isDateLocked(child.getParentTransaction().getDate())) {
             serviceTools.log("Отказ в удалении позиции ID=" + childId + " подотчета ID=" + parentId + ": период закрыт.");
-            throw new IllegalArgumentException(periodLockService.getLockedMessage());
+            LocalDate lockedDate = periodLockService.isDateLocked(child.getDate())
+                    ? child.getDate()
+                    : child.getParentTransaction().getDate();
+            throw new IllegalArgumentException(periodLockService.getLockedMessage(lockedDate));
         }
+
 
         String catInfo = (child.getExpenseCategory() != null) ? ", тип: " + child.getExpenseCategory().getName() : "";
         String commentInfo = (child.getComment() != null && !child.getComment().isEmpty())

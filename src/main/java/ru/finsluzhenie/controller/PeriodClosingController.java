@@ -1,6 +1,7 @@
 package ru.finsluzhenie.controller;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -10,15 +11,14 @@ import ru.finsluzhenie.service.PeriodLockService;
 import java.time.LocalDate;
 
 /**
- * Веб-контроллер регламентного закрытия расчётного периода.
- * Принимает HTTP-запросы на установку и снятие даты запрета редактирования операций
- * и делегирует выполнение в сервис PeriodLockService.
+ * Веб-контроллер регламентного закрытия расчётных периодов.
+ * Принимает HTTP-запросы на добавление и удаление закрытых интервалов (кварталов, месяцев, произвольных дат).
  */
 @Controller
 @RequestMapping("/period-closing")
 public class PeriodClosingController {
 
-    // Ключ хранения даты закрытия периода в таблице system_settings
+    // Устаревший ключ одиночной даты закрытия (сохранён только для миграции на схему v5 в DataInitializer)
     public static final String LOCK_DATE_KEY = "PERIOD_LOCK_DATE";
 
     private final PeriodLockService periodLockService;
@@ -28,22 +28,29 @@ public class PeriodClosingController {
     }
 
     /**
-     * Устанавливает дату закрытия периода (включительно) или снимает блокировку, если дата не передана.
+     * Добавляет новый закрытый интервал дат (включительно).
      */
-    @PostMapping("/set")
-    public String setLockDate(@RequestParam(required = false) LocalDate lockDate, RedirectAttributes ra) {
-        String msg = periodLockService.setLockDate(lockDate);
-        ra.addFlashAttribute("successMsg", msg);
+    @PostMapping("/add")
+    public String addClosedPeriod(@RequestParam LocalDate startDate,
+                                  @RequestParam LocalDate endDate,
+                                  @RequestParam(required = false) String comment,
+                                  RedirectAttributes ra) {
+        try {
+            String msg = periodLockService.addClosedPeriod(startDate, endDate, comment);
+            ra.addFlashAttribute("successMsg", msg);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
         return "redirect:/";
     }
 
     /**
-     * Полностью снимает ограничение на редактирование прошлых периодов.
+     * Удаляет (открывает) выбранный закрытый период.
      */
-    @PostMapping("/clear")
-    public String clearLockDate(RedirectAttributes ra) {
-        if (periodLockService.clearLockDate()) {
-            ra.addFlashAttribute("successMsg", "Запрет редактирования периодов снят.");
+    @PostMapping("/delete/{id}")
+    public String deleteClosedPeriod(@PathVariable Long id, RedirectAttributes ra) {
+        if (periodLockService.deleteClosedPeriod(id)) {
+            ra.addFlashAttribute("successMsg", "Выбранный период открыт для редактирования.");
         }
         return "redirect:/";
     }

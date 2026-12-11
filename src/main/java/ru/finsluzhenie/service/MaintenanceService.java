@@ -318,10 +318,11 @@ public class MaintenanceService {
         sql.append("SET NAMES utf8mb4;\n");
         sql.append("SET FOREIGN_KEY_CHECKS = 0;\n\n");
 
-        // Фиксированный порядок выгрузки таблиц: сначала справочники и настройки, затем операции
+        // Фиксированный порядок выгрузки таблиц: сначала справочники, настройки и закрытые периоды, затем операции
         List<String> orderedTables = List.of(
                 "system_settings",
                 "app_users",
+                "closed_periods",
                 "expense_categories",
                 "income_categories",
                 "transactions"
