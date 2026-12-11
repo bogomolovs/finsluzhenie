@@ -1,0 +1,448 @@
+package ru.finsluzhenie.controller;
+
+import jakarta.servlet.http.HttpSession;
+import org.springframework.data.domain.Page;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import ru.finsluzhenie.config.DataInitializer;
+import ru.finsluzhenie.config.ServiceTools;
+import ru.finsluzhenie.model.PaymentMethod;
+import ru.finsluzhenie.model.Transaction;
+import ru.finsluzhenie.service.CategoryService;
+import ru.finsluzhenie.service.PeriodLockService;
+import ru.finsluzhenie.service.TransactionService;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import ru.finsluzhenie.model.UserRole;
+import ru.finsluzhenie.service.UserService;
+
+/**
+ * Главный веб-контроллер приложения «ФинСлужение».
+ * Отвечает за:
+ * - отображение основной страницы журнала операций (/), текущих остатков и состояния сессии фильтров;
+ * - обработку HTTP-запросов на добавление, редактирование и удаление приходов и расходов;
+ * - управление справочниками категорий расходов и приходов через модальные окна;
+ * - навигацию и обработку операций внутри карточки подотчёта (/advance/{id}).
+ */
+@Controller
+public class MainController {
+
+    private final TransactionService transactionService;
+    private final CategoryService categoryService;
+    private final PeriodLockService periodLockService;
+    private final ServiceTools serviceTools;
+    private final UserService userService;
+
+    /**
+     * Конструктор внедрения зависимостей главного веб-контроллера.
+     *
+     * @param transactionService сервис управления финансовыми операциями и подотчётами
+     * @param categoryService    сервис управления справочниками категорий
+     * @param periodLockService  сервис контроля закрытия расчётных периодов
+     * @param serviceTools       инструмент аудит-логирования и проверки состояния лога
+     * @param userService        сервис управления учётными записями пользователей
+     */
+    public MainController(TransactionService transactionService,
+                          CategoryService categoryService,
+                          PeriodLockService periodLockService,
+                          ServiceTools serviceTools,
+                          UserService userService) {
+        this.transactionService = transactionService;
+        this.categoryService = categoryService;
+        this.periodLockService = periodLockService;
+        this.serviceTools = serviceTools;
+        this.userService = userService;
+    }
+
+    /**
+     * Отображает страницу входа в систему.
+     * Если предыдущая попытка авторизации завершилась ошибкой, извлекает из HTTP-сессии
+     * последний введённый логин для подстановки в форму и сразу очищает сессию.
+     *
+     * @param session текущая HTTP-сессия пользователя
+     * @param model   модель представления для передачи атрибута {@code lastUsername}
+     * @return имя шаблона страницы авторизации ({@code "login"})
+     */
+    @GetMapping("/login")
+    public String login(HttpSession session, Model model) {
+        String lastUsername = "";
+        Object savedLogin = session.getAttribute("LAST_LOGIN_USERNAME");
+        if (savedLogin != null) {
+            lastUsername = savedLogin.toString();
+            session.removeAttribute("LAST_LOGIN_USERNAME");
+        }
+        model.addAttribute("lastUsername", lastUsername);
+        return "login";
+    }
+
+
+    /**
+     * Формирует главную страницу приложения:
+     * - управляет сохранением или сбросом выбранного периода фильтра в HttpSession;
+     * - загружает страницу журнала операций, текущие балансы и метаданные подотчётов;
+     * - передаёт в шаблон справочники категорий, дату закрытия периода и версии ПО/БД.
+     */
+    @GetMapping("/")
+    public String index(@RequestParam(defaultValue = "0") int page,
+                        @RequestParam(required = false) LocalDate fromDate,
+                        @RequestParam(required = false) LocalDate toDate,
+                        @RequestParam(defaultValue = "false") boolean asc,
+                        @RequestParam(defaultValue = "false") boolean keepFilter,
+                        @RequestParam(defaultValue = "false") boolean filterSubmitted,
+                        @RequestParam(defaultValue = "false") boolean reset,
+                        @RequestParam(defaultValue = "false") boolean accessDenied,
+                        HttpSession session,
+                        Model model) {
+        LocalDate currentDate = LocalDate.now();
+
+        if (reset) {
+            // При сбросе возвращаем период «за последний месяц» и сразу закрепляем его в сессии
+            fromDate = currentDate.minusMonths(1);
+            toDate = currentDate;
+            asc = false;
+            keepFilter = true;
+            session.setAttribute("savedFromDate", fromDate);
+            session.setAttribute("savedToDate", toDate);
+            session.setAttribute("savedAsc", false);
+            session.setAttribute("savedKeepFilter", true);
+        } else if (filterSubmitted) {
+            // Пользователь явно нажал кнопку «Показать» в форме фильтра журнала
+            if (keepFilter) {
+                session.setAttribute("savedFromDate", fromDate);
+                session.setAttribute("savedToDate", toDate);
+                session.setAttribute("savedAsc", asc);
+                session.setAttribute("savedKeepFilter", true);
+            } else {
+                session.removeAttribute("savedFromDate");
+                session.removeAttribute("savedToDate");
+                session.removeAttribute("savedAsc");
+                session.removeAttribute("savedKeepFilter");
+            }
+        } else if (Boolean.TRUE.equals(session.getAttribute("savedKeepFilter"))) {
+            // Восстанавливаем закреплённый фильтр при возврате после добавления/правки операции или листания страниц
+            keepFilter = true;
+            if (fromDate == null) fromDate = (LocalDate) session.getAttribute("savedFromDate");
+            if (toDate == null) toDate = (LocalDate) session.getAttribute("savedToDate");
+            if (!asc && Boolean.TRUE.equals(session.getAttribute("savedAsc"))) asc = true;
+        } else if (fromDate == null && toDate == null) {
+            // Первый вход на страницу: устанавливаем период за последний месяц и запоминаем его
+            fromDate = currentDate.minusMonths(1);
+            toDate = currentDate;
+            keepFilter = true;
+            session.setAttribute("savedFromDate", fromDate);
+            session.setAttribute("savedToDate", toDate);
+            session.setAttribute("savedAsc", asc);
+            session.setAttribute("savedKeepFilter", true);
+        }
+
+        int safePage = Math.max(0, page);
+
+        // Получаем данные журнала, балансы и служебные индикаторы из сервисного слоя
+        Page<Transaction> txPage = transactionService.getJournalPage(safePage, fromDate, toDate, asc);
+        TransactionService.BalanceSummary balances = transactionService.calculateCurrentBalances(currentDate);
+        TransactionService.AdvanceMeta meta = transactionService.getJournalMetadata();
+
+        // Карточки текущих остатков на сегодня
+        model.addAttribute("currentDate", currentDate);
+        model.addAttribute("cashBalance", balances.cash());
+        model.addAttribute("nonCashBalance", balances.nonCash());
+        model.addAttribute("totalBalance", balances.total());
+
+        // Данные таблицы журнала, пагинации и состояния фильтров
+        model.addAttribute("transactions", txPage.getContent());
+        model.addAttribute("currentPage", safePage);
+        model.addAttribute("totalPages", Math.max(1, txPage.getTotalPages()));
+        model.addAttribute("hasPrev", txPage.hasPrevious());
+        model.addAttribute("hasNext", txPage.hasNext());
+        model.addAttribute("fromDate", fromDate);
+        model.addAttribute("toDate", toDate);
+        model.addAttribute("asc", asc);
+        model.addAttribute("keepFilter", keepFilter);
+
+        // Справочники и значения по умолчанию для форм ввода
+        model.addAttribute("categories", categoryService.getActiveExpenseCategories());
+        model.addAttribute("incomeCategories", categoryService.getActiveIncomeCategories());
+        model.addAttribute("paymentMethods", PaymentMethod.values());
+        if (!model.containsAttribute("today")) model.addAttribute("today", currentDate);
+        if (!model.containsAttribute("lastPaymentMethod")) model.addAttribute("lastPaymentMethod", PaymentMethod.CASH);
+
+        // Служебные флаги: аудит-лог, закрытые подотчёты, используемые категории, версии ПО и БД
+        model.addAttribute("loggingEnabled", serviceTools.isLoggingEnabled());
+        model.addAttribute("advancesWithChildren", meta.advancesWithChildren());
+        model.addAttribute("closedAdvances", meta.closedAdvances());
+        model.addAttribute("usedCategoryIds", meta.usedExpenseCategoryIds());
+        model.addAttribute("usedIncomeCategoryIds", meta.usedIncomeCategoryIds());
+
+        model.addAttribute("lockDate", periodLockService.getLockDate());
+        model.addAttribute("appVersion", DataInitializer.APP_VERSION);
+        model.addAttribute("dbVersion", periodLockService.getActualDbVersion());
+        model.addAttribute("expectedDbVersion", DataInitializer.EXPECTED_DB_VERSION);
+        model.addAttribute("dbCompatible", periodLockService.isDbCompatible());
+
+        // Список пользователей и ролей для раздела «Управление пользователями» в окне Сервис
+        model.addAttribute("users", userService.getAllUsers());
+        model.addAttribute("userRoles", UserRole.values());
+
+        // Предупреждение при попытке доступа к закрытому разделу (403 Forbidden)
+        if (accessDenied) {
+            model.addAttribute("errorMsg", "Недостаточно прав: ваша учётная запись работает в режиме только для просмотра и отчётов.");
+        }
+
+        return "index";
+    }
+
+    /**
+     * Обрабатывает форму внесения нового прихода и запоминает выбранный счёт и дату в Flash-атрибутах.
+     */
+    @PostMapping("/income/add")
+    public String addIncome(@RequestParam PaymentMethod paymentMethod,
+                            @RequestParam BigDecimal amount,
+                            @RequestParam LocalDate date,
+                            @RequestParam(required = false) Long incomeCategoryId,
+                            @RequestParam(required = false) String comment,
+                            RedirectAttributes ra) {
+        try {
+            LocalDate savedDate = transactionService.addIncome(paymentMethod, amount, date, incomeCategoryId, comment);
+            ra.addFlashAttribute("lastPaymentMethod", paymentMethod);
+            ra.addFlashAttribute("today", savedDate);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Обрабатывает форму внесения нового расхода и запоминает выбранный счёт и дату в Flash-атрибутах.
+     */
+    @PostMapping("/expense/add")
+    public String addExpense(@RequestParam PaymentMethod paymentMethod,
+                             @RequestParam BigDecimal amount,
+                             @RequestParam LocalDate date,
+                             @RequestParam Long categoryId,
+                             @RequestParam(required = false) String comment,
+                             RedirectAttributes ra) {
+        try {
+            LocalDate savedDate = transactionService.addExpense(paymentMethod, amount, date, categoryId, comment);
+            ra.addFlashAttribute("lastPaymentMethod", paymentMethod);
+            ra.addFlashAttribute("today", savedDate);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+    /**
+     * Сохраняет изменения существующей операции (прихода или расхода) из модального окна редактирования.
+     */
+    @PostMapping("/transaction/edit/{id}")
+    public String editTransaction(@PathVariable Long id,
+                                  @RequestParam PaymentMethod paymentMethod,
+                                  @RequestParam BigDecimal amount,
+                                  @RequestParam LocalDate date,
+                                  @RequestParam(required = false) Long categoryId,
+                                  @RequestParam(required = false) String comment,
+                                  @RequestParam(defaultValue = "0") int page,
+                                  @RequestParam(required = false) LocalDate fromDate,
+                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+                                  @RequestParam(defaultValue = "false") boolean asc,
+                                  @RequestParam(required = false) Long incomeCategoryId,
+                                  RedirectAttributes ra) {
+        try {
+            transactionService.editTransaction(id, paymentMethod, amount, date, categoryId, incomeCategoryId, comment);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return buildRedirectUrl(page, fromDate, toDate, asc);
+    }
+
+    /**
+     * Удаляет операцию из журнала с сохранением текущей страницы и параметров фильтрации.
+     */
+    @PostMapping("/transaction/delete/{id}")
+    public String deleteTransaction(@PathVariable Long id,
+                                    @RequestParam(defaultValue = "0") int page,
+                                    @RequestParam(required = false) LocalDate fromDate,
+                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+                                    @RequestParam(defaultValue = "false") boolean asc,
+                                    RedirectAttributes ra) {
+        try {
+            transactionService.deleteTransaction(id);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return buildRedirectUrl(page, fromDate, toDate, asc);
+    }
+
+    // ==================== УПРАВЛЕНИЕ КАТЕГОРИЯМИ РАСХОДОВ И ПРИХОДОВ ====================
+
+    /**
+     * Добавляет новый тип трат в справочник.
+     */
+    @PostMapping("/category/add")
+    public String addCategory(@RequestParam String name, RedirectAttributes ra) {
+        try {
+            categoryService.addExpenseCategory(name);
+            ra.addFlashAttribute("successMsg", "Тип трат «" + name.trim() + "» добавлен.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Переименовывает существующий тип трат.
+     */
+    @PostMapping("/category/edit/{id}")
+    public String editCategory(@PathVariable Long id, @RequestParam String name, RedirectAttributes ra) {
+        try {
+            categoryService.editExpenseCategory(id, name);
+            ra.addFlashAttribute("successMsg", "Название типа трат обновлено.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Удаляет неиспользуемый тип трат из справочника.
+     */
+    @PostMapping("/category/delete/{id}")
+    public String deleteCategory(@PathVariable Long id, RedirectAttributes ra) {
+        try {
+            categoryService.deleteExpenseCategory(id);
+            ra.addFlashAttribute("successMsg", "Тип трат удален.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Добавляет новый тип прихода в справочник.
+     */
+    @PostMapping("/income-category/add")
+    public String addIncomeCategory(@RequestParam String name, RedirectAttributes ra) {
+        try {
+            categoryService.addIncomeCategory(name);
+            ra.addFlashAttribute("successMsg", "Тип прихода «" + name.trim() + "» добавлен.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Переименовывает существующий тип прихода.
+     */
+    @PostMapping("/income-category/edit/{id}")
+    public String editIncomeCategory(@PathVariable Long id, @RequestParam String name, RedirectAttributes ra) {
+        try {
+            categoryService.editIncomeCategory(id, name);
+            ra.addFlashAttribute("successMsg", "Тип прихода переименован в «" + name.trim() + "».");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Удаляет неиспользуемый тип прихода из справочника.
+     */
+    @PostMapping("/income-category/delete/{id}")
+    public String deleteIncomeCategory(@PathVariable Long id, RedirectAttributes ra) {
+        try {
+            categoryService.deleteIncomeCategory(id);
+            ra.addFlashAttribute("successMsg", "Тип прихода «" + id + "» удален.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    // ==================== ДЕТАЛИЗАЦИЯ ПОДОТЧЁТОВ ====================
+
+    /**
+     * Открывает страницу расшифровки расходов по конкретной выдаче в подотчёт.
+     */
+    @GetMapping("/advance/{id}")
+    public String advanceDetails(@PathVariable Long id, Model model) {
+        TransactionService.AdvanceDetailsDto details = transactionService.getAdvanceDetails(id);
+        model.addAttribute("parent", details.parent());
+        model.addAttribute("children", details.children());
+        model.addAttribute("spent", details.spent());
+        model.addAttribute("remaining", details.remaining());
+        model.addAttribute("lockDate", periodLockService.getLockDate());
+        model.addAttribute("isLocked", periodLockService.isDateLocked(details.parent().getDate()));
+        model.addAttribute("currentDate", LocalDate.now());
+        model.addAttribute("categories", categoryService.getActiveExpenseCategoriesWithoutAdvance());
+        return "advance";
+    }
+
+    /**
+     * Добавляет новый чек / позицию расхода в расшифровку подотчёта.
+     */
+    @PostMapping("/advance/{id}/add")
+    public String addAdvanceItem(@PathVariable Long id,
+                                 @RequestParam(required = false) PaymentMethod paymentMethod,
+                                 @RequestParam BigDecimal amount,
+                                 @RequestParam LocalDate date,
+                                 @RequestParam(required = false) Long categoryId,
+                                 @RequestParam(required = false) String comment,
+                                 RedirectAttributes ra) {
+        try {
+            transactionService.addAdvanceItem(id, paymentMethod, amount, date, categoryId, comment);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/advance/" + id;
+    }
+
+    /**
+     * Сохраняет изменения вложенной позиции расхода внутри подотчёта.
+     */
+    @PostMapping("/advance/{parentId}/edit/{childId}")
+    public String editAdvanceItem(@PathVariable Long parentId,
+                                  @PathVariable Long childId,
+                                  @RequestParam BigDecimal amount,
+                                  @RequestParam LocalDate date,
+                                  @RequestParam(required = false) Long categoryId,
+                                  @RequestParam(required = false) String comment,
+                                  RedirectAttributes ra) {
+        try {
+            transactionService.editAdvanceItem(parentId, childId, amount, date, categoryId, comment);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/advance/" + parentId;
+    }
+
+    /**
+     * Удаляет вложенную позицию расхода из расшифровки подотчёта.
+     */
+    @PostMapping("/advance/{parentId}/delete/{childId}")
+    public String deleteAdvanceItem(@PathVariable Long parentId,
+                                    @PathVariable Long childId,
+                                    RedirectAttributes ra) {
+        try {
+            transactionService.deleteAdvanceItem(parentId, childId);
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/advance/" + parentId;
+    }
+
+    /**
+     * Собирает URL редиректа на главную страницу с сохранением номера страницы и параметров фильтрации.
+     */
+    private String buildRedirectUrl(int page, LocalDate fromDate, LocalDate toDate, boolean asc) {
+        StringBuilder url = new StringBuilder("redirect:/?page=" + Math.max(0, page));
+        if (fromDate != null) url.append("&fromDate=").append(fromDate);
+        if (toDate != null) url.append("&toDate=").append(toDate);
+        if (asc) url.append("&asc=true");
+        return url.toString();
+    }
+}

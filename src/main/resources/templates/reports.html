@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://thymeleaf.org">
+<head>
+    <th:block th:replace="~{fragments/head :: commonHead('Система учета')}"></th:block>
+    <style>
+        /* Сетка и карточки сводки за текущий месяц */
+        .balance-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 768px) {
+            .balance-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .balance-card {
+            background: #fff;
+            border-radius: 10px;
+            padding: 16px 20px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+            border: 1px solid #e2e8f0;
+        }
+        .balance-card .title {
+            font-size: 13px;
+            color: #64748b;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .balance-card .amount {
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+        .balance-card .sub {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 6px;
+        }
+
+        /* Сворачиваемые заголовки карточек отчётов */
+        .collapsible-header {
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .collapsible-header:hover {
+            filter: brightness(0.97);
+        }
+        .card.collapsed .collapsible-body {
+            display: none;
+        }
+
+        /* Правила оформления страницы при печати отчётов */
+        @media print {
+            .no-print, .toggle-arrow, .card-print-btn {
+                display: none !important;
+            }
+            body {
+                background: #fff !important;
+                padding: 0 !important;
+            }
+            .container {
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .card {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                margin-bottom: 16px !important;
+            }
+            .card.collapsed .collapsible-body {
+                display: block !important;
+            }
+            /* При печати одной выбранной таблицы скрываем остальные карточки и верхнюю сводку */
+            body.printing-single .card:not(.print-target),
+            body.printing-single .summary-cards-print-hide {
+                display: none !important;
+            }
+            .print-period-header {
+                display: block !important;
+                font-size: 15px;
+                font-weight: 700;
+                color: #0f172a;
+                margin-bottom: 12px;
+                padding-bottom: 8px;
+                border-bottom: 2px solid #334155;
+            }
+            /* Скрываем любые блоки подписей при печати */
+            .print-signatures, .signatures-block {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+
+
+<body>
+<!-- Верхнее контекстное меню -->
+<nav class="navbar no-print">
+    <div class="navbar-inner" style="display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+
+        <!-- Левая группа: Логотип, название и текущий раздел -->
+        <div style="display: flex; align-items: center; gap: 14px;">
+            <!-- Плашка-заголовок текущего раздела -->
+            <!-- Левая некликабельная плашка с логотипом-колоском в едином стиле со всеми кнопками -->
+            <div style="display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+                <img th:src="@{/favicon.png}" alt="Логотип ФС" width="22" height="22"
+                     style="width: 22px; height: 22px; border-radius: 5px; object-fit: contain; display: block;">
+                <span>Окно отчетов</span>
+            </div>
+        </div>
+
+        <!-- Правая группа кнопок: "Назад" и "Выход" -->
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <!-- Кнопка "Назад" -->
+            <!-- Кнопка "Назад" с зелёной изогнутой стрелкой возврата -->
+            <a th:href="@{/}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 14 4 9 9 4"/>
+                    <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+                </svg>
+                Назад
+            </a>
+
+            <!-- Кнопка "Выход" (с поддержкой CSRF в Thymeleaf через th:action) -->
+            <form th:action="@{/logout}" method="post" style="margin: 0;">
+                <button type="submit"
+                        style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; font-family: inherit; cursor: pointer; transition: background 0.2s;"
+                        onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+                        onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                        <polyline points="16 17 21 12 16 7"/>
+                        <line x1="21" y1="12" x2="9" y2="12"/>
+                    </svg>
+                    Выход
+                </button>
+            </form>
+        </div>
+
+    </div>
+</nav>
+<!-- Конец блока Верхнее контекстное меню -->
+
+
+<div class="container">
+
+    <!-- Печатный заголовок с периодом (показывается только при печати) -->
+    <div id="printPeriodHeader" class="print-period-header" style="display:none;"
+         th:data-default-period="'Финансовый отчет за период с ' + ${#temporals.format(startDate, 'dd-MM-yyyy')} + ' по ' + ${#temporals.format(endDate, 'dd-MM-yyyy')}">
+        <span th:text="'Финансовый отчет за период с ' + ${#temporals.format(startDate, 'dd-MM-yyyy')} + ' по ' + ${#temporals.format(endDate, 'dd-MM-yyyy')}"></span>
+    </div>
+
+    <!-- 3 карточки с начала текущего месяца (первыми на странице, как на главной) -->
+    <div class="balance-grid summary-cards-print-hide">
+        <!-- 1. Приход (с начала месяца) -->
+        <div class="balance-card" style="border-left: 4px solid #16a34a;">
+            <div class="title">Приход (с начала месяца)</div>
+            <div class="amount" style="color: #16a34a;"
+                 th:text="${#numbers.formatDecimal(monthIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</div>
+            <div class="sub">
+                Нал: <strong th:text="${#numbers.formatDecimal(monthIncomeCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong> |
+                Безнал: <strong th:text="${#numbers.formatDecimal(monthIncomeNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+            </div>
+        </div>
+
+        <!-- 2. Расход (с начала месяца) -->
+        <div class="balance-card" style="border-left: 4px solid #dc2626;">
+            <div class="title">Расход (с начала месяца)</div>
+            <div class="amount" style="color: #dc2626;"
+                 th:text="${#numbers.formatDecimal(monthExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</div>
+            <div class="sub">
+                Нал: <strong th:text="${#numbers.formatDecimal(monthExpenseCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong> |
+                Безнал: <strong th:text="${#numbers.formatDecimal(monthExpenseNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+            </div>
+        </div>
+
+        <!-- 3. Разница (прихода и расхода) -->
+        <div class="balance-card" style="border-left: 4px solid #2563eb;">
+            <div class="title">Разница (прихода и расхода)</div>
+            <div class="amount"
+                 th:style="${monthDiff.compareTo(T(java.math.BigDecimal).ZERO) >= 0} ? 'color: #1e40af;' : 'color: #dc2626;'"
+                 th:text="${#numbers.formatDecimal(monthDiff, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</div>
+            <div class="sub">С начала текущего месяца</div>
+        </div>
+    </div>
+
+
+    <!-- Остатки на начало каждого месяца -->
+    <div class="card collapsed"
+         th:data-custom-period="'Остатки на начало месяца (на 1-е число) за ' + ${selectedYear} + ' г. (сформировано ' + ${#temporals.format(#temporals.createNow(), 'dd-MM-yyyy')} + ')'">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background-color: #fffbeb; border-left: 4px solid #f59e0b; color: #b45309;">
+            <span><span class="toggle-arrow">▸</span> Остатки на начало месяца (на 1-е число)</span>
+            <div style="display:flex; align-items:center; gap:10px;">
+                <form method="get" action="/reports" onclick="event.stopPropagation()" class="no-print"
+                      style="display: flex; align-items: center; gap: 6px; margin: 0;">
+                    <input type="hidden" name="startDate" th:value="${startDate}">
+                    <input type="hidden" name="endDate" th:value="${endDate}">
+                    <input type="hidden" name="paymentMethod" th:if="${selectedMethod != null}" th:value="${selectedMethod}">
+                    <input type="hidden" name="categoryId" th:if="${selectedCategoryId != null}" th:value="${selectedCategoryId}">
+                    <input type="hidden" name="section" th:value="${section}">
+
+                    <button type="submit" name="balanceYear" th:value="${selectedYear - 1}"
+                            th:disabled="${selectedYear <= minYear}"
+                            th:style="${selectedYear <= minYear} ? 'opacity: 0.35; cursor: not-allowed; background: #fef3c7; border: 1px solid #fcd34d; color: #b45309;' : 'background: #fef3c7; border: 1px solid #fcd34d; color: #b45309;'"
+                            class="btn btn-sm">◀</button>
+                    <span style="font-weight: 700; font-size: 15px; padding: 0 6px; color: #b45309;" th:text="${selectedYear} + ' г.'">2026 г.</span>
+                    <button type="submit" name="balanceYear" th:value="${selectedYear + 1}"
+                            th:disabled="${selectedYear >= maxYear}"
+                            th:style="${selectedYear >= maxYear} ? 'opacity: 0.35; cursor: not-allowed; background: #fef3c7; border: 1px solid #fcd34d; color: #b45309;' : 'background: #fef3c7; border: 1px solid #fcd34d; color: #b45309;'"
+                            class="btn btn-sm">▶</button>
+                </form>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #fcd34d; color:#b45309; padding:2px 8px;">🖨</button>
+                <a th:href="@{/reports/limereport-balances(balanceYear=${selectedYear})}"
+                   onclick="event.stopPropagation();"
+                   class="btn btn-sm card-print-btn"
+                   title="Скачать пакет для LimeReport (form.zip)"
+                   style="background:#fff; border:1px solid #fcd34d; padding:2px 6px; display:inline-flex; align-items:center; justify-content:center;">
+                    <img src="/lrd_logo.png" alt="LimeReport" style="height:16px; width:16px; object-fit:contain; display:block;">
+                </a>
+
+            </div>
+        </div>
+
+        <div class="collapsible-body" style="overflow-x: auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th>Месяц</th>
+                    <th>Дата</th>
+                    <th class="text-right" style="background-color: #f0fdf4; color: #166534;">Наличные</th>
+                    <th class="text-right" style="background-color: #f0f7ff; color: #1e40af;">Безналичные</th>
+                    <th class="text-right">Всего на начало</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${monthlyBalances}"
+                    th:style="${row.isFuture} ? 'color: #94a3b8;' : (${row.isCurrent} ? 'outline: 2px solid #f59e0b; outline-offset: -2px;' : '')">
+                    <td th:style="${row.isFuture} ? 'font-weight: 600;' : 'font-weight: 700; color: #b45309;'">
+                        <span th:text="${row.monthName}">Январь</span>
+                        <span th:if="${row.isCurrent}" style="font-size: 11px; background: #fef3c7; color: #b45309; padding: 1px 6px; border-radius: 4px; margin-left: 6px; font-weight: 600;">текущий</span>
+                    </td>
+                    <td style="white-space: nowrap; font-variant-numeric: tabular-nums;" th:text="${#temporals.format(row.date, 'dd-MM-yyyy')}">01-01-2026</td>
+                    <td class="text-right" style="white-space: nowrap; background-color: #f0fdf4; font-variant-numeric: tabular-nums;"
+                        th:text="${row.isFuture} ? '—' : ${#numbers.formatDecimal(row.cash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    <td class="text-right" style="white-space: nowrap; background-color: #f0f7ff; font-variant-numeric: tabular-nums;"
+                        th:text="${row.isFuture} ? '—' : ${#numbers.formatDecimal(row.nonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    <td class="text-right" style="font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;"
+                        th:text="${row.isFuture} ? '—' : ${#numbers.formatDecimal(row.total, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+
+
+    <!-- Параметры формирования отчета (компактная карточка фильтра) -->
+    <div class="card no-print" style="margin-bottom: 14px;">
+        <div class="card-header" style="padding: 9px 16px; border-left: 4px solid #64748b;">
+            Параметры формирования отчета
+        </div>
+        <div class="card-body" style="padding: 12px 16px;">
+            <form method="get" action="/reports" style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin:0;">
+                <!-- Существующие поля (кнопка «Сформировать», «Дата с», «Дата по», «Счет», «Раздел отчета», «Тип трат») -->
+                <div>
+                    <button type="submit" class="btn"
+                            style="background: #1e293b; color: #fff; height: 38px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center;">
+                        Сформировать
+                    </button>
+                </div>
+                <div style="flex: 1; min-width: 140px;">
+                    <label class="filter-label">Дата с:</label>
+                    <input type="date" name="startDate" th:value="${startDate}" style="height: 38px; margin-bottom: 0;">
+                </div>
+                <div style="flex: 1; min-width: 140px;">
+                    <label class="filter-label">Дата по:</label>
+                    <input type="date" name="endDate" th:value="${endDate}" style="height: 38px; margin-bottom: 0;">
+                </div>
+                <div style="flex: 1; min-width: 150px;">
+                    <label class="filter-label">Счет (Нал/Безнал)</label>
+                    <select name="paymentMethod" style="height: 38px; margin-bottom: 0;">
+                        <option value="">Все счета</option>
+                        <option th:each="pm : ${paymentMethods}"
+                                th:value="${pm.name()}"
+                                th:text="${pm.title}"
+                                th:selected="${selectedMethod != null and selectedMethod == pm}"></option>
+                    </select>
+                </div>
+                <div style="flex: 1; min-width: 160px;">
+                    <label class="filter-label">Раздел отчета</label>
+                    <select name="section" style="height: 38px; margin-bottom: 0;">
+                        <option value="ALL" th:selected="${section == 'ALL'}">Приход и Расход</option>
+                        <option value="INCOME" th:selected="${section == 'INCOME'}">Только Приход</option>
+                        <option value="EXPENSE" th:selected="${section == 'EXPENSE'}">Только Расход</option>
+                    </select>
+                </div>
+
+                <div style="flex: 1; min-width: 160px;">
+                    <label class="filter-label">Тип трат (для расхода)</label>
+                    <select name="categoryId" style="height: 38px; margin-bottom: 0;">
+                        <option value="">Все типы трат</option>
+                        <option th:each="cat : ${categories}"
+                                th:value="${cat.id}"
+                                th:text="${cat.name}"
+                                th:selected="${selectedCategoryId != null and selectedCategoryId == cat.id}"></option>
+                    </select>
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- БЛОК 1: ОТЧЕТ ПО ПРИХОДУ -->
+    <div class="card collapsed" th:if="${section == 'ALL' or section == 'INCOME'}">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="color: #16a34a; border-left: 4px solid #16a34a; background: #f0fdf4; flex-wrap: wrap; gap: 8px;">
+            <span><span class="toggle-arrow">▸</span> 1. Отчет прихода средств</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span style="font-size: 13px; font-weight: 500; color: #15803d;">
+                    наличные: <strong th:text="${#numbers.formatDecimal(totalIncomeCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>,
+                    безналичные: <strong th:text="${#numbers.formatDecimal(totalIncomeNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                    <br/>всего за период: <strong th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>,
+                </span>
+                <span style="font-size: 13px; font-weight: 600;"
+                      th:text="'(' + ${#lists.size(incomes)} + ' поз.)'">(0 поз.)</span>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #86efac; color:#15803d; padding:2px 8px;">🖨</button>
+            </div>
+        </div>
+
+        <div class="collapsible-body">
+            <table>
+                <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Источник (Счет)</th>
+                    <th class="text-right">Сумма</th>
+                </tr>
+                </thead>
+                <tbody id="incomeTableBody">
+                <tr th:if="${#lists.isEmpty(incomes)}">
+                    <td colspan="3" style="text-align:center; color:#888;">За выбранный период поступлений нет</td>
+                </tr>
+                <tr th:each="inc : ${incomes}"
+                    th:style="${inc.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
+                    <td th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
+                    <td th:text="${inc.paymentMethod.title}"></td>
+                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+                <tbody th:unless="${#lists.isEmpty(incomes)}">
+                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                    <td colspan="2">
+                        <div>Итого приход:</div>
+                        <div style="font-size: 12px; font-weight: 500; color: #475569; margin-top: 3px;">
+                            из которых наличными:
+                            <strong style="color: #15803d;" th:text="${#numbers.formatDecimal(totalIncomeCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>,
+                            на счете:
+                            <strong style="color: #1e40af;" th:text="${#numbers.formatDecimal(totalIncomeNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                        </div>
+                    </td>
+                    <td class="text-right" style="white-space: nowrap; vertical-align: top;"
+                        th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+            </table>
+            <!-- Панель переключения страниц (появится автоматически, если записей > 20) -->
+            <div id="incomePagination" class="no-print"
+                 style="display:none; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid #e2e8f0; background:#f8fafc;">
+                <button type="button" id="incPrevBtn" onclick="changeIncomePage(-1)" class="btn btn-sm btn-reset">← Назад</button>
+                <span id="incPageInfo" style="font-size:13px; color:#64748b;"></span>
+                <button type="button" id="incNextBtn" onclick="changeIncomePage(1)" class="btn btn-sm btn-reset">Вперед →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- БЛОК 2: Отчет по расходу средств -->
+    <div class="card collapsed" th:if="${section == 'ALL' or section == 'EXPENSE'}">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="color: #dc2626; border-left: 4px solid #dc2626; background: #fef2f2; flex-wrap: wrap; gap: 8px;">
+            <span><span class="toggle-arrow">▸</span> 2. Отчет расхода средств</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span style="font-size: 13px; font-weight: 500; color: #b91c1c;">
+                    всего за период: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                </span>
+                <span style="font-size: 13px; font-weight: 600; color: #dc2626;"
+                      th:text="'(' + ${#lists.size(expenses)} + ' поз.)'">(0 поз.)</span>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #fecaca; color:#dc2626; padding:2px 8px;">🖨</button>
+            </div>
+        </div>
+
+        <div class="collapsible-body">
+            <div style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Счет</th>
+                        <th>Тип трат</th>
+                        <th>Описание</th>
+                        <th class="text-right">Сумма</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(expenses)}">
+                        <td colspan="5" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
+                    </tr>
+                    <tr th:each="exp : ${expenses}" th:style="${exp.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
+                        <td style="white-space: nowrap;" th:text="${#temporals.format(exp.date, 'dd-MM-yyyy')}"></td>
+                        <td style="white-space: nowrap;" th:text="${exp.paymentMethod.title}"></td>
+                        <td style="white-space: nowrap;" th:text="${exp.expenseCategory != null ? exp.expenseCategory.name : '—'}"></td>
+                        <td th:text="${exp.comment != null && !exp.comment.isEmpty() ? exp.comment : '—'}"></td>
+                        <td class="text-right" style="font-weight: 600; white-space: nowrap;" th:text="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    </tr>
+                    </tbody>
+                    <tbody th:unless="${#lists.isEmpty(expenses)}">
+                    <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                        <td colspan="4">Итого расход:</td>
+                        <td class="text-right" style="white-space: nowrap;"
+                            th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    </tr>
+                    </tbody>
+
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- БЛОК 3: СВОДКА РАСХОДОВ ПО ТИПАМ ТРАТ -->
+    <div class="card collapsed" th:if="${section == 'ALL' or section == 'EXPENSE'}">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="color: #dc2626; border-left: 4px solid #dc2626; background: #fef2f2; flex-wrap: wrap; gap: 8px;">
+            <span><span class="toggle-arrow">▸</span> 3. Отчет расхода средств по типам трат</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span style="font-size: 13px; font-weight: 500; color: #b91c1c;">
+                    всего за период: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                </span>
+                <span style="font-size: 13px; font-weight: 600;"
+                      th:text="'(' + ${#maps.size(expenseByCategory)} + ' поз.)'">(0 поз.)</span>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #fecaca; color:#dc2626; padding:2px 8px;">🖨</button>
+            </div>
+        </div>
+
+        <div class="collapsible-body">
+            <table>
+                <thead>
+                <tr>
+                    <th>Тип трат</th>
+                    <th class="text-right">Потрачено за период</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#maps.isEmpty(expenseByCategory)}">
+                    <td colspan="2" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
+                </tr>
+                <tr th:each="entry : ${expenseByCategory}"
+                    th:with="isUnclosed=${entry.key == 'Подотчет (остаток на руках)'}"
+                    th:data-cat="${entry.key}"
+                    onclick="openCategoryDetails(this)"
+                    th:style="${isUnclosed}
+                        ? 'cursor: pointer; background-color: #fffbeb; border-left: 4px solid #f59e0b;'
+                        : 'cursor: pointer;'"
+                    title="Нажмите, чтобы посмотреть детализацию по датам и суммам">
+                    <td>
+                        <span th:text="${entry.key}"
+                              th:style="${isUnclosed} ? 'color: #b45309; font-weight: 700;' : ''">Категория</span>
+                        <span style="font-size: 11px; color: #64748b; margin-left: 6px;">🔍</span>
+                    </td>
+                    <td class="text-right"
+                        th:style="${isUnclosed} ? 'font-weight: 700; color: #b45309; white-space: nowrap;' : 'font-weight: 600; white-space: nowrap;'"
+                        th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
+                </tr>
+                </tbody>
+                <tbody th:unless="${#maps.isEmpty(expenseByCategory)}">
+                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                    <td>Итого расход:</td>
+                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<!-- Скрытый справочник операций для мгновенной детализации по типу трат -->
+<div id="hiddenExpensesData" style="display:none;">
+    <div th:each="exp : ${detailExpenses}"
+         class="exp-item"
+         th:data-cat="${exp.expenseCategory != null ? exp.expenseCategory.name : 'Без категории'}"
+         th:data-date="${#temporals.format(exp.date, 'dd-MM-yyyy')}"
+         th:data-pm="${exp.paymentMethod.title}"
+         th:data-comment="${exp.comment != null ? exp.comment : ''}"
+         th:data-amount="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"
+         th:data-raw="${exp.amount}">
+    </div>
+</div>
+
+<!-- Модальное окно детализации по типу трат -->
+<div id="catDetailModal" onclick="if(event.target === this) closeCategoryDetails()"
+     style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:1000; justify-content:center; align-items:flex-start; padding:8vh 16px 24px; overflow-y:auto;">
+    <div style="background:#fff; width:100%; max-width:640px; border-radius:10px; box-shadow:0 15px 35px rgba(0,0,0,0.2); overflow:hidden;">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; background:#fef2f2; border-bottom:2px solid #dc2626; border-left:4px solid #dc2626;">
+            <div style="font-weight:700; font-size:16px; color:#dc2626;">
+                Детализация: <span id="modalCatTitle"></span>
+            </div>
+            <button type="button" onclick="closeCategoryDetails()"
+                    style="background:none; border:none; font-size:20px; cursor:pointer; color:#64748b; line-height:1;">✕</button>
+        </div>
+
+        <div style="padding:16px 18px; max-height:65vh; overflow-y:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:13.5px;">
+                <thead>
+                <tr style="background:#f8fafc; border-bottom:1px solid #cbd5e1; text-align:left;">
+                    <th style="padding:8px;">Дата</th>
+                    <th style="padding:8px;">Счет</th>
+                    <th style="padding:8px;">Описание</th>
+                    <th style="padding:8px; text-align:right;">Сумма</th>
+                </tr>
+                </thead>
+                <tbody id="modalCatBody"></tbody>
+                <tfoot>
+                <tr style="font-weight:700; background:#f8fafc; border-top:2px solid #cbd5e1;">
+                    <td colspan="3" style="padding:9px 8px;">Итого по выбранному типу:</td>
+                    <td id="modalCatTotal" style="padding:9px 8px; text-align:right; white-space:nowrap;">0.00 ₽</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div style="padding:12px 18px; background:#f8fafc; border-top:1px solid #e2e8f0; text-align:right;">
+            <button type="button" onclick="closeCategoryDetails()" class="btn btn-blue btn-sm">Закрыть</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    function openCategoryDetails(rowEl) {
+        const catName = rowEl.getAttribute('data-cat');
+        document.getElementById('modalCatTitle').textContent = catName;
+
+        const tbody = document.getElementById('modalCatBody');
+        tbody.innerHTML = '';
+
+        let sum = 0;
+        const items = document.querySelectorAll('#hiddenExpensesData .exp-item');
+        items.forEach(item => {
+            if (item.getAttribute('data-cat') === catName) {
+                const tr = document.createElement('tr');
+                tr.style.borderBottom = '1px solid #e2e8f0';
+                if (item.getAttribute('data-pm') === 'Безналичные') {
+                    tr.style.backgroundColor = '#f0f7ff';
+                }
+
+                const comment = item.getAttribute('data-comment') || '—';
+                tr.innerHTML = `
+                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-date')}</td>
+                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-pm')}</td>
+                    <td style="padding:8px; color:#475569;">${comment}</td>
+                    <td style="padding:8px; text-align:right; font-weight:600; white-space:nowrap;">${item.getAttribute('data-amount')}</td>
+                `;
+                tbody.appendChild(tr);
+                sum += parseFloat(item.getAttribute('data-raw') || '0');
+            }
+        });
+
+        const formattedSum = sum.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(',', '.') + ' ₽';
+        document.getElementById('modalCatTotal').textContent = formattedSum;
+
+        document.getElementById('catDetailModal').style.display = 'flex';
+    }
+
+    function closeCategoryDetails() {
+        document.getElementById('catDetailModal').style.display = 'none';
+    }
+    // функция переключения
+    function toggleReportCard(headerEl) {
+        const card = headerEl.closest('.card');
+        const arrow = headerEl.querySelector('.toggle-arrow');
+        const isCollapsed = card.classList.toggle('collapsed');
+        if (arrow) {
+            arrow.textContent = isCollapsed ? '▸' : '▾';
+        }
+    }
+</script>
+<!-- скрипт постраничного вывода по 20 строк (с автоматическим разворотом всех строк при печати) -->
+<script>
+    const INC_PAGE_SIZE = 20;
+    let incCurrentPage = 0;
+
+    function renderIncomePage() {
+        const tbody = document.getElementById('incomeTableBody');
+        const pager = document.getElementById('incomePagination');
+        if (!tbody || !pager) return;
+
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        if (rows.length <= INC_PAGE_SIZE) {
+            pager.style.display = 'none';
+            return;
+        }
+
+        const totalPages = Math.ceil(rows.length / INC_PAGE_SIZE);
+        if (incCurrentPage >= totalPages) incCurrentPage = totalPages - 1;
+        if (incCurrentPage < 0) incCurrentPage = 0;
+
+        const start = incCurrentPage * INC_PAGE_SIZE;
+        const end = start + INC_PAGE_SIZE;
+
+        rows.forEach((row, idx) => {
+            row.style.display = (idx >= start && idx < end) ? '' : 'none';
+        });
+
+        pager.style.display = 'flex';
+        document.getElementById('incPageInfo').textContent = `Страница ${incCurrentPage + 1} из ${totalPages} (всего записей: ${rows.length})`;
+        document.getElementById('incPrevBtn').style.visibility = (incCurrentPage > 0) ? 'visible' : 'hidden';
+        document.getElementById('incNextBtn').style.visibility = (incCurrentPage < totalPages - 1) ? 'visible' : 'hidden';
+    }
+
+    function changeIncomePage(delta) {
+        incCurrentPage += delta;
+        renderIncomePage();
+    }
+
+    // Перед печатью показываем все строки отчета целиком, после печати возвращаем страницу
+    window.addEventListener('beforeprint', () => {
+        const tbody = document.getElementById('incomeTableBody');
+        if (tbody) tbody.querySelectorAll('tr').forEach(r => r.style.display = '');
+    });
+    window.addEventListener('afterprint', renderIncomePage);
+
+    document.addEventListener('DOMContentLoaded', renderIncomePage);
+
+    function printSingleCard(btnEl) {
+        const card = btnEl.closest('.card');
+        const periodHeader = document.getElementById('printPeriodHeader');
+        if (periodHeader) {
+            const customPeriod = card.getAttribute('data-custom-period');
+            periodHeader.textContent = customPeriod ? customPeriod : periodHeader.getAttribute('data-default-period');
+        }
+
+        document.querySelectorAll('.card.print-target').forEach(c => c.classList.remove('print-target'));
+        card.classList.add('print-target');
+        document.body.classList.add('printing-single');
+
+        window.print();
+    }
+
+    window.addEventListener('afterprint', function () {
+        document.body.classList.remove('printing-single');
+        document.querySelectorAll('.card.print-target').forEach(c => c.classList.remove('print-target'));
+        const periodHeader = document.getElementById('printPeriodHeader');
+        if (periodHeader) {
+            periodHeader.textContent = periodHeader.getAttribute('data-default-period');
+        }
+    });
+</script>
+
+<!-- Регистрация Service Worker -->
+<script src="/js/pwa-init.js"></script>
+
+</body>
+</html>
+

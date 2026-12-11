@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Report>
+  <object Type="Object" ClassName="LimeReport::ReportEnginePrivate">
+    <objectName Type="QString"></objectName>
+    <pages Type="Collection">
+      <item Type="Object" ClassName="LimeReport::PageDesignIntf">
+        <objectName Type="QString">page1</objectName>
+        <pageSize Type="enumAndFlags">0</pageSize>
+        <pageOrientation Type="enumAndFlags">0</pageOrientation>
+        <topMargin Type="int">10</topMargin>
+        <bottomMargin Type="int">10</bottomMargin>
+        <leftMargin Type="int">15</leftMargin>
+        <rightMargin Type="int">10</rightMargin>
+        <children Type="Collection">
+
+          <item Type="Object" ClassName="LimeReport::ReportHeader">
+            <objectName Type="QString">ReportHeader1</objectName>
+            <geometry Type="QRect" x="0" y="0" width="1850" height="220"/>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">TitleText</objectName>
+                <geometry Type="QRect" x="0" y="10" width="1850" height="80"/>
+                <content Type="QString">Отчет по наличному расчету (Приход и Расход)</content>
+                <font Type="QFont" family="Arial" pointSize="14" weight="75"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">PeriodText</objectName>
+                <geometry Type="QRect" x="0" y="95" width="1850" height="60"/>
+                <content Type="QString">Период: $D{meta.period_text}</content>
+                <font Type="QFont" family="Arial" pointSize="11" weight="50"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+            </children>
+          </item>
+
+          <item Type="Object" ClassName="LimeReport::DataHeader">
+            <objectName Type="QString">IncomeHeader</objectName>
+            <geometry Type="QRect" x="0" y="240" width="1850" height="120"/>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncSectionTitle</objectName>
+                <geometry Type="QRect" x="0" y="0" width="1850" height="60"/>
+                <content Type="QString">1. Приход наличных средств</content>
+                <font Type="QFont" family="Arial" pointSize="11" weight="75"/>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncColDate</objectName>
+                <geometry Type="QRect" x="0" y="60" width="300" height="60"/>
+                <content Type="QString">Дата</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncColDesc</objectName>
+                <geometry Type="QRect" x="300" y="60" width="1150" height="60"/>
+                <content Type="QString">Примечание</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncColSum</objectName>
+                <geometry Type="QRect" x="1450" y="60" width="400" height="60"/>
+                <content Type="QString">Сумма, ₽</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+              </item>
+            </children>
+          </item>
+
+          <item Type="Object" ClassName="LimeReport::Data">
+            <objectName Type="QString">IncomeData</objectName>
+            <geometry Type="QRect" x="0" y="370" width="1850" height="60"/>
+            <datasourceName Type="QString">incomes</datasourceName>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncValDate</objectName>
+                <geometry Type="QRect" x="0" y="0" width="300" height="60"/>
+                <content Type="QString">$D{incomes.doc_date}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncValDesc</objectName>
+                <geometry Type="QRect" x="300" y="0" width="1150" height="60"/>
+                <content Type="QString">$D{incomes.comment}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncValSum</objectName>
+                <geometry Type="QRect" x="1450" y="0" width="400" height="60"/>
+                <content Type="QString">$D{incomes.amount}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">130</alignment>
+                <format Type="QString">%0.2f</format>
+                <valueType Type="enumAndFlags">2</valueType>
+              </item>
+            </children>
+          </item>
+
+          <item Type="Object" ClassName="LimeReport::DataFooter">
+            <objectName Type="QString">IncomeFooter</objectName>
+            <geometry Type="QRect" x="0" y="440" width="1850" height="70"/>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncTotLabel</objectName>
+                <geometry Type="QRect" x="0" y="0" width="1450" height="60"/>
+                <content Type="QString">Итого приход (наличные):</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">IncTotVal</objectName>
+                <geometry Type="QRect" x="1450" y="0" width="400" height="60"/>
+                <content Type="QString">$D{meta.total_income}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+                <format Type="QString">%0.2f</format>
+                <valueType Type="enumAndFlags">2</valueType>
+              </item>
+            </children>
+          </item>
+          <item Type="Object" ClassName="LimeReport::DataHeader">
+            <objectName Type="QString">ExpenseHeader</objectName>
+            <geometry Type="QRect" x="0" y="540" width="1850" height="120"/>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpSectionTitle</objectName>
+                <geometry Type="QRect" x="0" y="0" width="1850" height="60"/>
+                <content Type="QString">2. Расход наличных средств</content>
+                <font Type="QFont" family="Arial" pointSize="11" weight="75"/>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpColDate</objectName>
+                <geometry Type="QRect" x="0" y="60" width="260" height="60"/>
+                <content Type="QString">Дата</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpColCat</objectName>
+                <geometry Type="QRect" x="260" y="60" width="520" height="60"/>
+                <content Type="QString">Тип трат</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpColDesc</objectName>
+                <geometry Type="QRect" x="780" y="60" width="670" height="60"/>
+                <content Type="QString">Описание</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpColSum</objectName>
+                <geometry Type="QRect" x="1450" y="60" width="400" height="60"/>
+                <content Type="QString">Сумма, ₽</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+              </item>
+            </children>
+          </item>
+
+          <item Type="Object" ClassName="LimeReport::Data">
+            <objectName Type="QString">ExpenseData</objectName>
+            <geometry Type="QRect" x="0" y="670" width="1850" height="60"/>
+            <datasourceName Type="QString">expenses</datasourceName>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpValDate</objectName>
+                <geometry Type="QRect" x="0" y="0" width="260" height="60"/>
+                <content Type="QString">$D{expenses.doc_date}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">132</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpValCat</objectName>
+                <geometry Type="QRect" x="260" y="0" width="520" height="60"/>
+                <content Type="QString">$D{expenses.category_name}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpValDesc</objectName>
+                <geometry Type="QRect" x="780" y="0" width="670" height="60"/>
+                <content Type="QString">$D{expenses.comment}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">129</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpValSum</objectName>
+                <geometry Type="QRect" x="1450" y="0" width="400" height="60"/>
+                <content Type="QString">$D{expenses.amount}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="50"/>
+                <alignment Type="enumAndFlags">130</alignment>
+                <format Type="QString">%0.2f</format>
+                <valueType Type="enumAndFlags">2</valueType>
+              </item>
+            </children>
+          </item>
+
+          <item Type="Object" ClassName="LimeReport::DataFooter">
+            <objectName Type="QString">ExpenseFooter</objectName>
+            <geometry Type="QRect" x="0" y="740" width="1850" height="70"/>
+            <children Type="Collection">
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpTotLabel</objectName>
+                <geometry Type="QRect" x="0" y="0" width="1450" height="60"/>
+                <content Type="QString">Итого расход (наличные):</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+              </item>
+              <item Type="Object" ClassName="LimeReport::TextItem">
+                <objectName Type="QString">ExpTotVal</objectName>
+                <geometry Type="QRect" x="1450" y="0" width="400" height="60"/>
+                <content Type="QString">$D{meta.total_expense}</content>
+                <borders Type="enumAndFlags">15</borders>
+                <font Type="QFont" family="Arial" pointSize="10" weight="75"/>
+                <alignment Type="enumAndFlags">130</alignment>
+                <format Type="QString">%0.2f</format>
+                <valueType Type="enumAndFlags">2</valueType>
+              </item>
+            </children>
+          </item>
+        </children>
+      </item>
+    </pages>
+
+    <datasourcesManager Type="Object" ClassName="LimeReport::DataSourceManager">
+      <connections Type="Collection">
+        <item Type="Object" ClassName="LimeReport::ConnectionDesc">
+          <name Type="QString">FinSluzhenieCash</name>
+          <driver Type="QString">QSQLITE</driver>
+          <databaseName Type="QString">finsluzhenie_cash.db</databaseName>
+          <autoconnect Type="bool">true</autoconnect>
+        </item>
+      </connections>
+      <queries Type="Collection">
+        <item Type="Object" ClassName="LimeReport::QueryDesc">
+          <queryName Type="QString">meta</queryName>
+          <queryText Type="QString">SELECT * FROM report_meta</queryText>
+          <connectionName Type="QString">FinSluzhenieCash</connectionName>
+        </item>
+        <item Type="Object" ClassName="LimeReport::QueryDesc">
+          <queryName Type="QString">incomes</queryName>
+          <queryText Type="QString">SELECT * FROM cash_incomes</queryText>
+          <connectionName Type="QString">FinSluzhenieCash</connectionName>
+        </item>
+        <item Type="Object" ClassName="LimeReport::QueryDesc">
+          <queryName Type="QString">expenses</queryName>
+          <queryText Type="QString">SELECT * FROM cash_expenses</queryText>
+          <connectionName Type="QString">FinSluzhenieCash</connectionName>
+        </item>
+      </queries>
+    </datasourcesManager>
+  </object>
+</Report>

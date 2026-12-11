@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org" lang="ru">
+<head>
+    <th:block th:replace="~{fragments/head :: commonHead('Ошибка — Система учета')}"></th:block>
+    <style>
+        /* Центрирование карточки ошибки по аналогии со страницей входа */
+        body {
+            background: #f1f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 12vh 16px 24px;
+            min-height: 100vh;
+            color: #1e293b;
+        }
+        /* Карточка уведомления об ошибке */
+        .error-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 440px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+            overflow: hidden;
+            border: 1px solid #cbd5e1;
+            text-align: center;
+        }
+        /* Тёмная шапка карточки с кодом статуса */
+        .error-header {
+            background: #1e293b;
+            color: #ffffff;
+            padding: 20px 24px;
+        }
+        .error-code {
+            font-size: 36px;
+            font-weight: 700;
+            color: #f87171;
+            line-height: 1.1;
+            margin-bottom: 4px;
+        }
+        .error-body {
+            padding: 24px;
+        }
+    </style>
+</head>
+<body>
+<div class="error-card">
+    <div class="error-header">
+        <div class="error-code" th:text="${status ?: 'Ошибка'}">500</div>
+        <div style="font-size: 14px; color: #cbd5e1;" th:text="${error ?: 'Внутренняя ошибка сервера'}">Internal Server Error</div>
+    </div>
+
+    <div class="error-body">
+        <p style="margin: 0 0 12px 0; font-size: 15px; font-weight: 600; color: #1e293b;"
+           th:text="${status == 404} ? 'Запрошенная страница не найдена' : (${status == 403} ? 'Недостаточно прав для выполнения действия' : 'Произошла непредвиденная ошибка при обработке запроса')">
+            Произошла непредвиденная ошибка при обработке запроса
+        </p>
+
+        <p style="margin: 0 0 20px 0; font-size: 13px; color: #64748b; line-height: 1.5;">
+            Попробуйте вернуться на главную страницу и повторить действие. Подробности сбоя записаны в системный журнал.
+        </p>
+
+        <a href="/" class="btn btn-blue btn-w100" style="padding: 10px;">← Вернуться на главную</a>
+
+        <div th:if="${timestamp != null}" style="margin-top: 16px; font-size: 11px; color: #94a3b8;"
+             th:text="${#dates.format(timestamp, 'dd.MM.yyyy HH:mm:ss')}">
+        </div>
+    </div>
+</div>
+</body>
+</html>

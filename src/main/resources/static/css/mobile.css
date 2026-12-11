@@ -1,0 +1,102 @@
+/* ==========================================================================
+   Адаптивные стили PWA для смартфонов и планшетов («ФинСлужение»)
+   ========================================================================== */
+
+/* Базовая защита от случайного горизонтального растяжения страницы */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Планшеты и смартфоны (ширина экрана до 900px) */
+@media (max-width: 900px) {
+    .container {
+        padding: 10px !important;
+    }
+
+    /* Двухколоночные сетки (формы прихода/расхода, подотчёты) перестраиваются в 1 колонку */
+    .row,
+    .forms-grid,
+    .main-grid {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 12px !important;
+    }
+
+    .row > *,
+    .forms-grid > *,
+    .main-grid > * {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: none !important;
+    }
+
+    /* Балансы и карточки сводок: компактные отступы и перенос при нехватке ширины */
+    .summary-grid,
+    .balance-cards {
+        display: grid !important;
+        grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+        gap: 8px !important;
+    }
+}
+
+/* Смартфоны (ширина экрана до 600px) */
+@media (max-width: 600px) {
+    /* Крупный шрифт 16px в полях ввода отключает принудительный зум в iOS Safari */
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    input[type="password"],
+    select,
+    textarea {
+        font-size: 16px !important;
+        min-height: 40px;
+    }
+
+    /* Удобная высота кнопок для нажатия пальцем */
+    button,
+    .btn {
+        min-height: 40px;
+        font-size: 14px !important;
+    }
+
+    /* Шапка навигации: компактный перенос элементов на узком экране */
+    .navbar,
+    .top-bar,
+    header {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        padding: 10px 12px !important;
+    }
+
+    /* Таблицы: плавная горизонтальная прокрутка пальцем без сжатия колонок */
+    .table-responsive,
+    .card {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .card table th,
+    .card table td {
+        padding: 8px 8px !important;
+        font-size: 13px !important;
+        white-space: nowrap;
+    }
+
+    /* Модальные окна на телефоне занимают почти всю ширину экрана */
+    div[id$="Modal"] > div {
+        width: 96% !important;
+        max-width: 96% !important;
+        padding: 16px !important;
+        max-height: 90vh !important;
+    }
+}
+
+/* Режим установленного PWA (standalone): учёт системных вырезов экрана (челки и нижней полосы iOS) */
+@media all and (display-mode: standalone) {
+    body {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}

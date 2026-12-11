@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ru">
+<head>
+    <th:block th:replace="~{fragments/head :: commonHead('Система учета')}"></th:block>
+    <style>
+        /* Центрирование карточки авторизации на экране */
+        body {
+            background: #f1f5f9;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 10vh 16px 24px;
+            min-height: 100vh;
+            color: #1e293b;
+        }
+
+        /* Карточка формы входа */
+        .login-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 380px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* Тёмная шапка карточки входа */
+        .login-header {
+            background: #1e293b;
+            color: #ffffff;
+            padding: 22px 24px;
+            text-align: center;
+        }
+
+        .login-body {
+            padding: 24px;
+        }
+
+        /* Поля ввода на странице авторизации с зелёным акцентом при фокусе */
+        .login-body input {
+            padding: 10px 12px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 7px;
+            background: #f8fafc;
+            color: #1e293b;
+            transition: all 0.15s ease;
+        }
+        .login-body input:focus {
+            background: #ffffff;
+            border-color: #16a34a;
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15);
+        }
+
+        /* Кнопка входа в систему */
+        .btn-login {
+            width: 100%;
+            padding: 11px;
+            font-size: 15px;
+            font-weight: 600;
+            color: #ffffff;
+            background: #16a34a;
+            border: none;
+            border-radius: 7px;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+        .btn-login:hover {
+            background: #15803d;
+        }
+
+        /* Уведомления об ошибке входа, блокировке и успешном выходе */
+        .alert-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #dc2626;
+            padding: 10px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+        .alert-logout {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #15803d;
+            padding: 10px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+<div class="login-card">
+    <div class="login-header">
+        <div style="margin-bottom: 10px;">
+            <img src="/favicon.png" alt="ФС" style="width: 44px; height: 44px; border-radius: 10px; object-fit: contain;">
+        </div>
+        <div style="font-size: 18px; font-weight: 700; letter-spacing: 0.3px;">Система учета</div>
+    </div>
+    <div class="login-body">
+        <!-- Блокировка за перебор пароля -->
+        <div th:if="${param.blocked != null}" class="alert-error" style="font-weight: 600;">
+            ⛔ Превышено количество попыток входа.<br>
+            Доступ временно заблокирован, обратитесь к администратору.
+        </div>
+
+        <!-- Неверный логин или пароль + остаток попыток -->
+        <div th:if="${param.error != null and param.blocked == null}" class="alert-error">
+            <div>Неверный логин или пароль.</div>
+            <div th:if="${param.left != null}" style="margin-top: 4px; font-weight: 600;">
+                Осталось попыток: <span th:text="${param.left}">4</span>
+            </div>
+        </div>
+
+        <!-- Успешный выход -->
+        <div th:if="${param.logout != null}" class="alert-logout">
+            Вы вышли из системы
+        </div>
+
+        <form th:action="@{/login}" method="post">
+            <div class="form-group">
+                <label for="username">Логин</label>
+                <!-- Поле логина: сохраняет введённое значение при ошибке авторизации -->
+                <input type="text"
+                       id="username"
+                       name="username"
+                       th:value="${lastUsername}"
+                       th:autofocus="${#strings.isEmpty(lastUsername)}"
+                       placeholder="Логин"
+                       required>
+            </div>
+            <div class="form-group">
+                <label for="password">Пароль</label>
+                <!-- Поле пароля: всегда пустое и автоматически получает фокус, если логин уже заполнен -->
+                <input type="password"
+                       id="password"
+                       name="password"
+                       th:autofocus="${!#strings.isEmpty(lastUsername)}"
+                       placeholder="Пароль"
+                       required>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:14px; color:#334155;">
+                <input type="checkbox" id="remember-me" name="remember-me" checked
+                       style="width:16px; height:16px; cursor:pointer; accent-color:#2563eb;">
+                <label for="remember-me" style="margin:0; cursor:pointer; font-weight:500;">
+                    Запомнить меня на этом устройстве (30 дней)
+                </label>
+            </div>
+
+            <button type="submit" class="btn-login">Войти в систему</button>
+        </form>
+
+    </div>
+</div>
+<!-- регистрация Service Worker (sw.js) -->
+<script src="/js/pwa-init.js"></script>
+</body>
+</html>
