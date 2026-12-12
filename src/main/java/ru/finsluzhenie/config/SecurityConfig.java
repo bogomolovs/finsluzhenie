@@ -12,6 +12,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -143,15 +144,27 @@ public class SecurityConfig {
      * @return обработчик {@link AuthenticationSuccessHandler}
      */
     @Bean
-    public AuthenticationSuccessHandler authenticationSuccessHandler() {
-        return (HttpServletRequest request, HttpServletResponse response, Authentication authentication) -> {
-            String ip = getClientIp(request);
-            loginAttemptService.loginSucceeded(ip);
-            request.getSession().removeAttribute("LAST_LOGIN_USERNAME");
-            serviceTools.log("Вход в систему: пользователь «" + authentication.getName()
-                    + "» (права: " + authentication.getAuthorities() + "), IP: " + ip);
-            response.sendRedirect("/");
-        };
+    public AuthenticationSuccessHandler authenticationSuccessHandler() {        return (HttpServletRequest request, HttpServletResponse response, Authentication authentication) -> {
+        String ip = getClientIp(request);
+
+        // Защита: если IP уже заблокирован за перебор, не пускаем даже при правильном пароле
+        if (loginAttemptService.isBlocked(ip)) {
+            SecurityContextHolder.clearContext();
+            if (request.getSession(false) != null) {
+                request.getSession(false).invalidate();
+            }
+            serviceTools.log("БЛОКИРОВКА ВХОДА: попытка входа с заблокированного IP: " + ip
+                    + " (пользователь: «" + authentication.getName() + "»)");
+            response.sendRedirect("/login?blocked=true");
+            return;
+        }
+
+        loginAttemptService.loginSucceeded(ip);
+        request.getSession().removeAttribute("LAST_LOGIN_USERNAME");
+        serviceTools.log("Вход в систему: пользователь «" + authentication.getName()
+                + "» (права: " + authentication.getAuthorities() + "), IP: " + ip);
+        response.sendRedirect("/");
+    };
     }
 
     /**
