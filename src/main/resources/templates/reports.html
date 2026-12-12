@@ -117,7 +117,7 @@
 
         <!-- Правая группа кнопок: "Назад" и "Выход" -->
         <div style="display: flex; align-items: center; gap: 10px;">
-            <!-- Кнопка "Назад" -->
+
             <!-- Кнопка "Назад" с зелёной изогнутой стрелкой возврата -->
             <a th:href="@{/}"
                style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
@@ -344,12 +344,18 @@
         </div>
 
         <div class="collapsible-body">
-            <table>
+            <table id="incomesTable">
                 <thead>
                 <tr>
-                    <th>Дата</th>
-                    <th>Источник (Счет)</th>
-                    <th class="text-right">Сумма</th>
+                    <th onclick="sortReportTable('incomesTable', 0, 'date')" style="cursor:pointer; user-select:none;">
+                        Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
+                    <th onclick="sortReportTable('incomesTable', 1, 'text')" style="cursor:pointer; user-select:none;">
+                        Источник (Счет) <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
+                    <th class="text-right" onclick="sortReportTable('incomesTable', 2, 'number')" style="cursor:pointer; user-select:none;">
+                        Сумма <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
                 </tr>
                 </thead>
                 <tbody id="incomeTableBody">
@@ -358,9 +364,11 @@
                 </tr>
                 <tr th:each="inc : ${incomes}"
                     th:style="${inc.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
-                    <td th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
-                    <td th:text="${inc.paymentMethod.title}"></td>
-                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    <td th:data-sort-val="${inc.date}" th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
+                    <td th:data-sort-val="${inc.paymentMethod.title}" th:text="${inc.paymentMethod.title}"></td>
+                    <td class="text-right" style="white-space: nowrap;"
+                        th:data-sort-val="${inc.amount}"
+                        th:text="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
                 </tr>
                 </tbody>
                 <tbody th:unless="${#lists.isEmpty(incomes)}">
@@ -379,6 +387,7 @@
                 </tr>
                 </tbody>
             </table>
+
             <!-- Панель переключения страниц (появится автоматически, если записей > 20) -->
             <div id="incomePagination" class="no-print"
                  style="display:none; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid #e2e8f0; background:#f8fafc;">
@@ -409,14 +418,24 @@
 
         <div class="collapsible-body">
             <div style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%;">
-                <table>
+                <table id="expensesTable">
                     <thead>
                     <tr>
-                        <th>Дата</th>
-                        <th>Счет</th>
-                        <th>Тип трат</th>
-                        <th>Описание</th>
-                        <th class="text-right">Сумма</th>
+                        <th onclick="sortReportTable('expensesTable', 0, 'date')" style="cursor:pointer; user-select:none;">
+                            Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th onclick="sortReportTable('expensesTable', 1, 'text')" style="cursor:pointer; user-select:none;">
+                            Счет <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th onclick="sortReportTable('expensesTable', 2, 'text')" style="cursor:pointer; user-select:none;">
+                            Тип трат <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th onclick="sortReportTable('expensesTable', 3, 'text')" style="cursor:pointer; user-select:none;">
+                            Описание <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th class="text-right" onclick="sortReportTable('expensesTable', 4, 'number')" style="cursor:pointer; user-select:none;">
+                            Сумма <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
                     </tr>
                     </thead>
                     <tbody>
@@ -424,11 +443,13 @@
                         <td colspan="5" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
                     </tr>
                     <tr th:each="exp : ${expenses}" th:style="${exp.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
-                        <td style="white-space: nowrap;" th:text="${#temporals.format(exp.date, 'dd-MM-yyyy')}"></td>
+                        <td style="white-space: nowrap;" th:data-sort-val="${exp.date}" th:text="${#temporals.format(exp.date, 'dd-MM-yyyy')}"></td>
                         <td style="white-space: nowrap;" th:text="${exp.paymentMethod.title}"></td>
                         <td style="white-space: nowrap;" th:text="${exp.expenseCategory != null ? exp.expenseCategory.name : '—'}"></td>
                         <td th:text="${exp.comment != null && !exp.comment.isEmpty() ? exp.comment : '—'}"></td>
-                        <td class="text-right" style="font-weight: 600; white-space: nowrap;" th:text="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                        <td class="text-right" style="font-weight: 600; white-space: nowrap;"
+                            th:data-sort-val="${exp.amount}"
+                            th:text="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
                     </tr>
                     </tbody>
                     <tbody th:unless="${#lists.isEmpty(expenses)}">
@@ -463,11 +484,20 @@
         </div>
 
         <div class="collapsible-body">
-            <table>
+            <table id="expenseByCategoryTable">
                 <thead>
                 <tr>
-                    <th>Тип трат</th>
-                    <th class="text-right">Потрачено за период</th>
+                    <th onclick="sortSummaryTable('expenseByCategoryTable', 0, 'text')"
+                        style="cursor: pointer; user-select: none;"
+                        title="Нажмите для сортировки по алфавиту">
+                        Тип трат <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
+                    <th class="text-right"
+                        onclick="sortSummaryTable('expenseByCategoryTable', 1, 'number')"
+                        style="cursor: pointer; user-select: none;"
+                        title="Нажмите для сортировки по сумме">
+                        Потрачено за период <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
                 </tr>
                 </thead>
                 <tbody>
@@ -477,17 +507,19 @@
                 <tr th:each="entry : ${expenseByCategory}"
                     th:with="isUnclosed=${entry.key == 'Подотчет (остаток на руках)'}"
                     th:data-cat="${entry.key}"
+                    th:data-pinned="${isUnclosed}"
                     onclick="openCategoryDetails(this)"
                     th:style="${isUnclosed}
                         ? 'cursor: pointer; background-color: #fffbeb; border-left: 4px solid #f59e0b;'
                         : 'cursor: pointer;'"
                     title="Нажмите, чтобы посмотреть детализацию по датам и суммам">
-                    <td>
+                    <td th:data-sort-val="${entry.key}">
                         <span th:text="${entry.key}"
                               th:style="${isUnclosed} ? 'color: #b45309; font-weight: 700;' : ''">Категория</span>
                         <span style="font-size: 11px; color: #64748b; margin-left: 6px;">🔍</span>
                     </td>
                     <td class="text-right"
+                        th:data-sort-val="${entry.value}"
                         th:style="${isUnclosed} ? 'font-weight: 700; color: #b45309; white-space: nowrap;' : 'font-weight: 600; white-space: nowrap;'"
                         th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
                 </tr>
@@ -521,11 +553,18 @@
         </div>
 
         <div class="collapsible-body">
-            <table>
+            <table id="expenseByProjectTable">
                 <thead>
                 <tr>
-                    <th>Проект (субконто)</th>
-                    <th class="text-right">Потрачено за период</th>
+                    <th onclick="sortReportTable('expenseByProjectTable', 0, 'text')"
+                        style="cursor: pointer; user-select: none;">
+                        Проект (субконто) <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
+                    <th class="text-right"
+                        onclick="sortReportTable('expenseByProjectTable', 1, 'number')"
+                        style="cursor: pointer; user-select: none;">
+                        Потрачено за период <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                    </th>
                 </tr>
                 </thead>
                 <tbody>
@@ -535,26 +574,22 @@
                 <tr th:each="entry : ${expenseByProject}"
                     th:with="isUnclosed=${entry.key == 'Подотчет (остаток на руках)'}, isNoProj=${entry.key == 'Без проекта'}"
                     th:data-proj="${entry.key}"
+                    th:data-pinned="${isUnclosed}"
                     onclick="openProjectDetails(this)"
                     th:style="${isUnclosed}
                         ? 'cursor: pointer; background-color: #fffbeb; border-left: 4px solid #f59e0b;'
                         : 'cursor: pointer;'"
                     title="Нажмите, чтобы посмотреть детализацию по датам, категориям и суммам">
-                    <td>
+                    <td th:data-sort-val="${entry.key}">
                         <span th:if="${!isUnclosed and !isNoProj}" style="margin-right: 4px;">📁</span>
                         <span th:text="${entry.key}"
                               th:style="${isUnclosed} ? 'color: #b45309; font-weight: 700;' : (${isNoProj} ? 'color: #64748b;' : 'font-weight: 600; color: #1e3a8a;')">Проект</span>
                         <span style="font-size: 11px; color: #64748b; margin-left: 6px;">🔍</span>
                     </td>
                     <td class="text-right"
+                        th:data-sort-val="${entry.value}"
                         th:style="${isUnclosed} ? 'font-weight: 700; color: #b45309; white-space: nowrap;' : 'font-weight: 600; white-space: nowrap;'"
                         th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
-                </tr>
-                </tbody>
-                <tbody th:unless="${#maps.isEmpty(expenseByProject)}">
-                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
-                    <td>Итого расход:</td>
-                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
                 </tr>
                 </tbody>
             </table>
@@ -772,7 +807,76 @@
             periodHeader.textContent = periodHeader.getAttribute('data-default-period');
         }
     });
+    /**
+     * Сортирует строки сводной таблицы отчёта по выбранному столбцу (по возрастанию / убыванию).
+     * Закреплённые строки (например, «Подотчет (остаток на руках)») остаются внизу списка перед итогом.
+     *
+     * @param {string} tableId - ID таблицы
+     * @param {number} colIndex - индекс столбца (0 — название, 1 — сумма)
+     * @param {string} type - тип данных ('text' или 'number')
+     */
+    /**
+     * Универсальная сортировка строк любой таблицы отчётов по клику на заголовок столбца.
+     */
+    function sortReportTable(tableId, colIndex, type) {
+        const table = document.getElementById(tableId);
+        if (!table) return;
+        const tbody = table.querySelector('tbody');
+        if (!tbody) return;
+
+        const rows = Array.from(tbody.querySelectorAll('tr')).filter(r => r.children.length > 1);
+        if (rows.length <= 1) return;
+
+        const currentCol = table.dataset.sortCol;
+        const currentDir = table.dataset.sortDir;
+        const nextDir = (currentCol === String(colIndex) && currentDir === 'asc') ? 'desc' : 'asc';
+
+        table.dataset.sortCol = String(colIndex);
+        table.dataset.sortDir = nextDir;
+
+        table.querySelectorAll('thead th .sort-icon').forEach((icon, idx) => {
+            if (idx === colIndex) {
+                icon.textContent = nextDir === 'asc' ? '▲' : '▼';
+                icon.style.color = '#1e293b';
+            } else {
+                icon.textContent = '⇅';
+                icon.style.color = '#94a3b8';
+            }
+        });
+
+        const regularRows = rows.filter(r => r.dataset.pinned !== 'true');
+        const pinnedRows = rows.filter(r => r.dataset.pinned === 'true');
+
+        regularRows.sort((rowA, rowB) => {
+            const cellA = rowA.children[colIndex];
+            const cellB = rowB.children[colIndex];
+            const valA = (cellA.getAttribute('data-sort-val') || cellA.textContent || '').trim();
+            const valB = (cellB.getAttribute('data-sort-val') || cellB.textContent || '').trim();
+
+            let cmp = 0;
+            if (type === 'number') {
+                cmp = (parseFloat(valA) || 0) - (parseFloat(valB) || 0);
+            } else if (type === 'date') {
+                cmp = valA.localeCompare(valB);
+            } else {
+                cmp = valA.localeCompare(valB, 'ru', { sensitivity: 'base' });
+            }
+            return nextDir === 'asc' ? cmp : -cmp;
+        });
+
+        regularRows.forEach(r => tbody.appendChild(r));
+        pinnedRows.forEach(r => tbody.appendChild(r));
+
+        // Пункт 2: после сортировки 1-й таблицы возвращаемся на 1-ю страницу пагинации
+        if (tableId === 'incomesTable' && typeof renderIncomePage === 'function') {
+            incCurrentPage = 0;
+            renderIncomePage();
+        }
+    }
+
 </script>
+
+
 
 <!-- Регистрация Service Worker -->
 <script src="/js/pwa-init.js"></script>
