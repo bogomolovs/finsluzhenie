@@ -84,6 +84,10 @@ public class ReportController {
         model.addAttribute("monthExpenseNonCash", monthSummary.expenseNonCash());
         model.addAttribute("monthDiff", monthSummary.diff());
 
+        model.addAttribute("projectDetailExpenses", data.projectDetailExpenses());
+        model.addAttribute("totalProjectExpense", data.totalProjectExpense());
+
+
         return "reports";
     }
 

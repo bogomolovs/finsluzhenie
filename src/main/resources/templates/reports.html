@@ -487,13 +487,13 @@
             <table id="expenseByCategoryTable">
                 <thead>
                 <tr>
-                    <th onclick="sortSummaryTable('expenseByCategoryTable', 0, 'text')"
+                    <th onclick="sortReportTable('expenseByCategoryTable', 0, 'text')"
                         style="cursor: pointer; user-select: none;"
                         title="Нажмите для сортировки по алфавиту">
                         Тип трат <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
                     </th>
                     <th class="text-right"
-                        onclick="sortSummaryTable('expenseByCategoryTable', 1, 'number')"
+                        onclick="sortReportTable('expenseByCategoryTable', 1, 'number')"
                         style="cursor: pointer; user-select: none;"
                         title="Нажмите для сортировки по сумме">
                         Потрачено за период <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
@@ -541,7 +541,7 @@
             <span><span class="toggle-arrow">▸</span> 4. Отчет расхода средств по проектам</span>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <span style="font-size: 13px; font-weight: 500; color: #1e40af;">
-                    всего за период: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                    всего за период: <strong th:text="${#numbers.formatDecimal(totalProjectExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
                 </span>
                 <span style="font-size: 13px; font-weight: 600;"
                       th:text="'(' + ${#maps.size(expenseByProject)} + ' поз.)'">(0 поз.)</span>
@@ -592,6 +592,15 @@
                         th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
                 </tr>
                 </tbody>
+
+                <tbody th:unless="${#maps.isEmpty(expenseByProject)}">
+                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                    <td>Итого по проектам:</td>
+                    <td class="text-right" style="white-space: nowrap;"
+                        th:text="${#numbers.formatDecimal(totalProjectExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+
             </table>
         </div>
     </div>
@@ -599,11 +608,11 @@
 </div>
 
 <!-- Скрытый справочник операций для мгновенной детализации по типу трат -->
-<div id="hiddenExpensesData" style="display:none;">
-    <div th:each="exp : ${detailExpenses}"
-         class="exp-item"
+<div id="hiddenProjectExpensesData" style="display:none;">
+    <div th:each="exp : ${projectDetailExpenses}"
+         class="proj-exp-item"
          th:data-cat="${exp.expenseCategory != null ? exp.expenseCategory.name : 'Без категории'}"
-         th:data-proj="${exp.expenseCategory != null and exp.expenseCategory.name == 'Подотчет (остаток на руках)' ? 'Подотчет (остаток на руках)' : (exp.project != null ? exp.project.name : 'Без проекта')}"
+         th:data-proj="${exp.project.name}"
          th:data-date="${#temporals.format(exp.date, 'dd-MM-yyyy')}"
          th:data-pm="${exp.paymentMethod.title}"
          th:data-comment="${exp.comment != null ? exp.comment : ''}"
@@ -694,7 +703,7 @@
         tbody.innerHTML = '';
 
         let sum = 0;
-        const items = document.querySelectorAll('#hiddenExpensesData .exp-item');
+        const items = document.querySelectorAll('#hiddenProjectExpensesData .proj-exp-item');
         items.forEach(item => {
             if (item.getAttribute('data-proj') === projName) {
                 const tr = document.createElement('tr');
@@ -875,8 +884,6 @@
     }
 
 </script>
-
-
 
 <!-- Регистрация Service Worker -->
 <script src="/js/pwa-init.js"></script>

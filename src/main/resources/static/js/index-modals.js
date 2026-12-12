@@ -28,7 +28,7 @@ function openEditModal(btn) {
     pmSelect.value = btn.dataset.pm;
     document.getElementById('editAmount').value = btn.dataset.amount;
     document.getElementById('editDate').value = btn.dataset.date;
-    document.getElementById('editComment').value = btn.dataset.comment;
+    document.getElementById('editComment').value = btn.dataset.comment || '';
 
     document.getElementById('editIncomeCatGroup').style.display = isIncome ? 'block' : 'none';
     document.getElementById('editExpenseCatGroup').style.display = isIncome ? 'none' : 'block';

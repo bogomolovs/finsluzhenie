@@ -38,10 +38,12 @@ public class ReportService {
             List<Transaction> incomes,
             List<Transaction> expenses,
             List<Transaction> detailExpenses,
+            List<Transaction> projectDetailExpenses,
             BigDecimal totalIncomeCash,
             BigDecimal totalIncomeNonCash,
             BigDecimal totalIncome,
             BigDecimal totalExpense,
+            BigDecimal totalProjectExpense,
             Map<String, BigDecimal> expenseByCategory,
             Map<String, BigDecimal> expenseByProject
     ) {}
@@ -95,16 +97,22 @@ public class ReportService {
     }
 
     /**
-     * Формирует полный набор данных отчёта за период [startDate; endDate] с фильтрацией по счёту и категории.
-     * Начальные остатки (openingBalance=true) исключаются из оборотов периода.
-     * Выдачи в подотчёт раскрываются по фактическим чекам, а неотчитанный остаток выделяется отдельной строкой.
+     * Собирает и рассчитывает все показатели для 4 отчётов.
+     *
+     * @param startDate     начало периода (для блоков 1–3; по умолчанию 1-е число текущего месяца)
+     * @param endDate       конец периода (для блоков 1–3; по умолчанию сегодня)
+     * @param paymentMethod фильтр по счёту (Наличные / Безналичные / null — все счета)
+     * @param categoryId    фильтр по статье расходов (null — все статьи)
+     * @return готовый объект {@link ReportData} для отображения в контроллере и шаблоне
      */
     public ReportData buildReportData(LocalDate startDate, LocalDate endDate,
                                       PaymentMethod paymentMethod, Long categoryId) {
         LocalDate now = LocalDate.now();
+        // Если даты не переданы в фильтре — берём интервал с начала текущего месяца по сегодняшний день
         LocalDate start = (startDate != null) ? startDate : now.withDayOfMonth(1);
         LocalDate end = (endDate != null) ? endDate : now;
 
+        // Загружаем все операции за выбранный период в хронологическом порядке
         List<Transaction> rawList = transactionRepo.findByDateBetweenOrderByDateAscIdAsc(start, end);
 
         List<Transaction> incomes = new ArrayList<>();
@@ -115,19 +123,23 @@ public class ReportService {
         BigDecimal totalIncomeNonCash = BigDecimal.ZERO;
         BigDecimal totalExpense = BigDecimal.ZERO;
         Map<String, BigDecimal> expenseByCategory = new LinkedHashMap<>();
-        Map<String, BigDecimal> expenseByProject = new LinkedHashMap<>();
 
-
+        // Вспомогательные структуры для раздельного учёта выдачи в подотчёт и закрытых по нему чеков
         List<Transaction> advanceParents = new ArrayList<>();
         Map<Long, BigDecimal> advanceSpentInPeriod = new HashMap<>();
 
+        // ==================== РАСЧЁТ БЛОКОВ 1–3 (ЗА ВЫБРАННЫЙ ПЕРИОД) ====================
         for (Transaction t : rawList) {
             // Входящий начальный остаток не является текущим оборотом периода
             if (t.isOpeningBalance()) continue;
+
+            // Применяем фильтр по счёту (Наличные / Безналичные), если он выбран
             if (paymentMethod != null && t.getPaymentMethod() != paymentMethod) {
                 continue;
             }
+
             if (t.isIncome()) {
+                // В отчёт по приходам включаем только самостоятельные поступления верхнего уровня
                 if (t.getParentTransaction() != null) continue;
                 incomes.add(t);
                 if (t.getPaymentMethod() == PaymentMethod.CASH) {
@@ -137,10 +149,12 @@ public class ReportService {
                 }
             } else {
                 String catName = (t.getExpenseCategory() != null) ? t.getExpenseCategory().getName() : "Без категории";
+                // Проверяем, является ли операция первичной выдачей средств в подотчёт («шапкой» подотчёта)
                 boolean isAdvanceParent = (t.getParentTransaction() == null)
                         && "Подотчет".equalsIgnoreCase(catName.trim());
 
                 if (t.getParentTransaction() == null) {
+                    // В общий список расходов (Блок 2) попадают все кассовые/безналичные списания верхнего уровня
                     if (categoryId == null || (t.getExpenseCategory() != null && t.getExpenseCategory().getId().equals(categoryId))) {
                         expenses.add(t);
                         totalExpense = totalExpense.add(t.getAmount());
@@ -149,24 +163,22 @@ public class ReportService {
                         advanceParents.add(t);
                     }
                 } else {
-                    // Суммируем закрытые чеками расходы по каждому родительскому подотчёту
+                    // Если это вложенный чек подотчёта — прибавляем его сумму к израсходованному по этому подотчёту
                     Long pid = t.getParentTransaction().getId();
                     advanceSpentInPeriod.put(pid, advanceSpentInPeriod.getOrDefault(pid, BigDecimal.ZERO).add(t.getAmount()));
                 }
 
-                // В детальную группировку по статьям попадают все траты, кроме самой «шапки» подотчёта
+                // В детальную группировку по типам трат (Блок 3) попадают прямые расходы и расшифрованные чеки
                 if (!isAdvanceParent) {
                     if (categoryId == null || (t.getExpenseCategory() != null && t.getExpenseCategory().getId().equals(categoryId))) {
                         detailExpenses.add(t);
                         expenseByCategory.put(catName, expenseByCategory.getOrDefault(catName, BigDecimal.ZERO).add(t.getAmount()));
-                        String projName = (t.getProject() != null) ? t.getProject().getName() : "Без проекта";
-                        expenseByProject.put(projName, expenseByProject.getOrDefault(projName, BigDecimal.ZERO).add(t.getAmount()));
                     }
                 }
             }
         }
 
-        // Если фильтр по категории не задан, добавляем в аналитику непогашенные остатки по подотчётам
+        // Если фильтр по категории не задан — добавляем в Блок 3 непогашенные остатки по подотчётам
         if (categoryId == null) {
             BigDecimal totalUnclosedAdvance = BigDecimal.ZERO;
             ExpenseCategory unclosedCat = new ExpenseCategory();
@@ -178,6 +190,7 @@ public class ReportService {
                 if (rem.compareTo(BigDecimal.ZERO) > 0) {
                     totalUnclosedAdvance = totalUnclosedAdvance.add(rem);
 
+                    // Формируем виртуальную строку остатка для модального окна детализации
                     Transaction remItem = new Transaction();
                     remItem.setDate(adv.getDate());
                     remItem.setPaymentMethod(adv.getPaymentMethod());
@@ -191,14 +204,55 @@ public class ReportService {
 
             if (totalUnclosedAdvance.compareTo(BigDecimal.ZERO) > 0) {
                 expenseByCategory.put("Подотчет (остаток на руках)", totalUnclosedAdvance);
-                expenseByProject.put("Подотчет (остаток на руках)", totalUnclosedAdvance);
-
             }
         }
 
-        return new ReportData(start, end, incomes, expenses, detailExpenses, totalIncomeCash, totalIncomeNonCash,
-                totalIncomeCash.add(totalIncomeNonCash), totalExpense, expenseByCategory, expenseByProject);
+        // ==================== РАСЧЁТ БЛОКА 4: РАСХОДЫ ПО ПРОЕКТАМ ЗА ВСЁ ВРЕМЯ ====================
+        // Считаем без ограничения по датам (start/end), исключая операции без проекта и остатки подотчётов
+        Map<String, BigDecimal> expenseByProject = new LinkedHashMap<>();
+        List<Transaction> projectDetailExpenses = new ArrayList<>();
+        BigDecimal totalProjectExpense = BigDecimal.ZERO;
+
+        // Загружаем все операции из базы и сортируем от свежих к более ранним для окна детализации
+        List<Transaction> allTransactions = transactionRepo.findAll();
+        allTransactions.sort(Comparator.comparing(Transaction::getDate).reversed()
+                .thenComparing(Transaction::getId, Comparator.reverseOrder()));
+
+        for (Transaction t : allTransactions) {
+            // Учитываем только расходные операции (прямые или чеки подотчёта), привязанные к проекту
+            if (!t.isIncome() && t.getProject() != null) {
+                // Сохраняем поддержку фильтров счёта и категории, если пользователь выбрал их в шапке
+                if (paymentMethod != null && t.getPaymentMethod() != paymentMethod) {
+                    continue;
+                }
+                if (categoryId != null && (t.getExpenseCategory() == null || !t.getExpenseCategory().getId().equals(categoryId))) {
+                    continue;
+                }
+
+                String projName = t.getProject().getName();
+                expenseByProject.put(projName, expenseByProject.getOrDefault(projName, BigDecimal.ZERO).add(t.getAmount()));
+                projectDetailExpenses.add(t);
+                totalProjectExpense = totalProjectExpense.add(t.getAmount());
+            }
+        }
+
+        return new ReportData(
+                start,
+                end,
+                incomes,
+                expenses,
+                detailExpenses,
+                projectDetailExpenses,
+                totalIncomeCash,
+                totalIncomeNonCash,
+                totalIncomeCash.add(totalIncomeNonCash),
+                totalExpense,
+                totalProjectExpense,
+                expenseByCategory,
+                expenseByProject
+        );
     }
+
     /**
      * Определяет диапазон лет в базе и формирует таблицу остатков на 1-е число каждого месяца для выбранного года.
      */

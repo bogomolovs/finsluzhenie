@@ -191,6 +191,9 @@ public class MainController {
         model.addAttribute("users", userService.getAllUsers());
         model.addAttribute("userRoles", UserRole.values());
 
+        model.addAttribute("projects", categoryService.getActiveProjects());
+        model.addAttribute("usedProjectIds", meta.usedProjectIds());
+
         // Список закрытых периодов и набор ID транзакций текущей страницы, попавших в закрытые интервалы
         List<ClosedPeriod> closedPeriods = periodLockService.getAllClosedPeriods();
         model.addAttribute("closedPeriods", closedPeriods);
@@ -477,7 +480,7 @@ public class MainController {
     /**
      * Сохраняет изменения вложенной позиции расхода внутри подотчёта.
      */
-    @PostMapping("/advance/{parentId}/edit-item/{childId}")
+    @PostMapping("/advance/{parentId}/edit/{childId}")
     public String editAdvanceItem(@PathVariable Long parentId,
                                   @PathVariable Long childId,
                                   @RequestParam BigDecimal amount,
