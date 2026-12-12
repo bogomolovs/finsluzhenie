@@ -14,10 +14,13 @@ import ru.finsluzhenie.model.Transaction;
 import ru.finsluzhenie.repository.ExpenseCategoryRepository;
 import ru.finsluzhenie.repository.IncomeCategoryRepository;
 import ru.finsluzhenie.repository.TransactionRepository;
+import ru.finsluzhenie.model.Project;
+import ru.finsluzhenie.repository.ProjectRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
+
 
 /**
  * Центральный сервис бизнес-логики управления финансовыми операциями и подотчётными суммами.
@@ -55,7 +58,8 @@ public class TransactionService {
     public record AdvanceMeta(Set<Long> advancesWithChildren,
                               Set<Long> closedAdvances,
                               Set<Long> usedExpenseCategoryIds,
-                              Set<Long> usedIncomeCategoryIds) {}
+                              Set<Long> usedIncomeCategoryIds,
+                              Set<Long> usedProjectIds) {}
 
     /**
      * DTO-структура для отображения карточки детализации конкретного подотчёта.
@@ -80,6 +84,7 @@ public class TransactionService {
     private final PeriodLockService periodLockService;
     // Сервис персонального аудит-логирования действий и ошибок
     private final ServiceTools serviceTools;
+    private final ProjectRepository projectRepo;
 
     /**
      * Конструктор внедрения зависимостей сервиса транзакций.
@@ -94,12 +99,15 @@ public class TransactionService {
                               ExpenseCategoryRepository expenseCategoryRepo,
                               IncomeCategoryRepository incomeCategoryRepo,
                               PeriodLockService periodLockService,
-                              ServiceTools serviceTools) {
+                              ServiceTools serviceTools,
+                              ProjectRepository projectRepo
+                              ) {
         this.transactionRepo = transactionRepo;
         this.expenseCategoryRepo = expenseCategoryRepo;
         this.incomeCategoryRepo = incomeCategoryRepo;
         this.periodLockService = periodLockService;
         this.serviceTools = serviceTools;
+        this.projectRepo = projectRepo;
     }
 
     /**
@@ -197,8 +205,9 @@ public class TransactionService {
 
         Set<Long> usedExpenseCategoryIds = transactionRepo.findAllUsedExpenseCategoryIds();
         Set<Long> usedIncomeCategoryIds = transactionRepo.findAllUsedIncomeCategoryIds();
+        Set<Long> usedProjectIds = transactionRepo.findUsedProjectIds();
 
-        return new AdvanceMeta(advancesWithChildren, closedAdvances, usedExpenseCategoryIds, usedIncomeCategoryIds);
+        return new AdvanceMeta(advancesWithChildren, closedAdvances, usedExpenseCategoryIds, usedIncomeCategoryIds, usedProjectIds);
     }
 
     /**
@@ -264,7 +273,7 @@ public class TransactionService {
      */
     @Transactional
     public LocalDate addExpense(PaymentMethod paymentMethod, BigDecimal amount, LocalDate date,
-                                Long categoryId, String comment) {
+                                Long categoryId, String comment, Long projectId) {
         LocalDate effectiveDate = (date != null) ? date : LocalDate.now();
         periodLockService.validateDateAllowed(effectiveDate);
 
@@ -282,21 +291,32 @@ public class TransactionService {
                     });
         }
 
+        Project project = null;
+        if (projectId != null) {
+            project = projectRepo.findById(projectId)
+                    .orElseThrow(() -> {
+                        serviceTools.log("Ошибка добавления расхода: проект с ID=" + projectId + " не найден.");
+                        return new IllegalArgumentException("Выбранный проект (ID=" + projectId + ") не найден.");
+                    });
+        }
+
         Transaction t = new Transaction();
         t.setIncome(false);
         t.setPaymentMethod(paymentMethod);
         t.setAmount(amount);
         t.setDate(effectiveDate);
         t.setExpenseCategory(category);
+        t.setProject(project);
         t.setComment(comment != null ? comment.trim() : "");
         transactionRepo.save(t);
 
         String catInfo = (category != null) ? ", тип: " + category.getName() : "";
+        String projInfo = (project != null) ? ", проект: «" + project.getName() + "»" : "";
         String commentInfo = !t.getComment().isEmpty() ? ", примечание: «" + t.getComment() + "»" : "";
         serviceTools.log("Добавлен расход ID=" + t.getId()
                 + " от " + t.getDate()
                 + ": " + t.getAmount() + " ₽ (" + paymentMethod.getTitle() + ")"
-                + catInfo + commentInfo);
+                + catInfo + projInfo + commentInfo);
 
         return effectiveDate;
     }

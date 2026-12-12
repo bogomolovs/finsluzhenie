@@ -237,10 +237,11 @@ public class MainController {
                              @RequestParam BigDecimal amount,
                              @RequestParam LocalDate date,
                              @RequestParam Long categoryId,
+                             @RequestParam(required = false) Long projectId,
                              @RequestParam(required = false) String comment,
                              RedirectAttributes ra) {
         try {
-            LocalDate savedDate = transactionService.addExpense(paymentMethod, amount, date, categoryId, comment);
+            LocalDate savedDate = transactionService.addExpense(paymentMethod, amount, date, categoryId, comment, projectId);
             ra.addFlashAttribute("lastPaymentMethod", paymentMethod);
             ra.addFlashAttribute("today", savedDate);
         } catch (IllegalArgumentException e) {
@@ -248,6 +249,7 @@ public class MainController {
         }
         return "redirect:/";
     }
+
     /**
      * Сохраняет изменения существующей операции (прихода или расхода) из модального окна редактирования.
      */
@@ -375,6 +377,56 @@ public class MainController {
         }
         return "redirect:/";
     }
+
+    // ==================== УПРАВЛЕНИЕ СПРАВОЧНИКОМ ПРОЕКТОВ ====================
+
+    /**
+     * Добавляет новый проект в справочник.
+     */
+    @PostMapping("/project/add")
+    public String addProject(@RequestParam String name,
+                             @RequestParam(required = false) String comment,
+                             RedirectAttributes ra) {
+        try {
+            categoryService.addProject(name, comment);
+            ra.addFlashAttribute("successMsg", "Проект «" + name.trim() + "» добавлен.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Обновляет название и комментарий проекта.
+     */
+    @PostMapping("/project/edit/{id}")
+    public String editProject(@PathVariable Long id,
+                              @RequestParam String name,
+                              @RequestParam(required = false) String comment,
+                              RedirectAttributes ra) {
+        try {
+            categoryService.editProject(id, name, comment);
+            ra.addFlashAttribute("successMsg", "Проект «" + name.trim() + "» обновлён.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
+    /**
+     * Удаляет неиспользуемый проект из справочника.
+     */
+    @PostMapping("/project/delete/{id}")
+    public String deleteProject(@PathVariable Long id, RedirectAttributes ra) {
+        try {
+            categoryService.deleteProject(id);
+            ra.addFlashAttribute("successMsg", "Проект удалён.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("errorMsg", e.getMessage());
+        }
+        return "redirect:/";
+    }
+
 
     // ==================== ДЕТАЛИЗАЦИЯ ПОДОТЧЁТОВ ====================
 

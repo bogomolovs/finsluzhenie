@@ -49,7 +49,7 @@ public class DataInitializer {
     /**
      * Ожидаемая версия схемы базы данных (v4 включает таблицу пользователей {@code app_users}).
      */
-    public static final int EXPECTED_DB_VERSION = 5;
+    public static final int EXPECTED_DB_VERSION = 6;
 
     // Логин первоначального кассира из конфигурации / переменных окружения
     @Value("${app.security.username:kassir}")

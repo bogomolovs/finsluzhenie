@@ -89,4 +89,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     // Множество ID всех используемых категорий приходов
     @Query("SELECT DISTINCT t.incomeCategory.id FROM Transaction t WHERE t.incomeCategory IS NOT NULL")
     Set<Long> findAllUsedIncomeCategoryIds();
+
+    @Query("SELECT DISTINCT t.project.id FROM Transaction t WHERE t.project IS NOT NULL")
+    Set<Long> findUsedProjectIds();
+
 }

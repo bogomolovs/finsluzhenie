@@ -7,9 +7,12 @@ import ru.finsluzhenie.model.ExpenseCategory;
 import ru.finsluzhenie.model.IncomeCategory;
 import ru.finsluzhenie.repository.ExpenseCategoryRepository;
 import ru.finsluzhenie.repository.IncomeCategoryRepository;
+import ru.finsluzhenie.repository.ProjectRepository;
 import ru.finsluzhenie.repository.TransactionRepository;
+import ru.finsluzhenie.model.Project;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Сервис управления справочниками категорий расходов (типов трат) и приходов (типов поступлений).
@@ -34,6 +37,8 @@ public class CategoryService {
     private final TransactionRepository transactionRepo;
     // Сервис персонального аудит-логирования действий и ошибок пользователя
     private final ServiceTools serviceTools;
+    //
+    private final ProjectRepository projectRepo;
 
     /**
      * Конструктор внедрения зависимостей сервисного слоя справочников.
@@ -46,11 +51,13 @@ public class CategoryService {
     public CategoryService(ExpenseCategoryRepository expenseCategoryRepo,
                            IncomeCategoryRepository incomeCategoryRepo,
                            TransactionRepository transactionRepo,
-                           ServiceTools serviceTools) {
+                           ServiceTools serviceTools,
+                           ProjectRepository projectRepo) {
         this.expenseCategoryRepo = expenseCategoryRepo;
         this.incomeCategoryRepo = incomeCategoryRepo;
         this.transactionRepo = transactionRepo;
         this.serviceTools = serviceTools;
+        this.projectRepo = projectRepo;
     }
 
     // ==================== ТИПЫ ТРАТ (КАТЕГОРИИ РАСХОДОВ) ====================
@@ -218,4 +225,79 @@ public class CategoryService {
         incomeCategoryRepo.delete(cat);
         serviceTools.log("Удален тип прихода ID=" + id + ": «" + cat.getName() + "»");
     }
+
+    /**
+     * Возвращает список активных проектов, отсортированный по названию.
+     */
+    public List<Project> getActiveProjects() {
+        return projectRepo.findByActiveTrueOrderByNameAsc();
+    }
+
+    /**
+     * Добавляет новый проект в справочник с проверкой уникальности названия.
+     */
+    @Transactional
+    public void addProject(String name, String comment) {
+        String cleanName = (name != null) ? name.trim() : "";
+        if (cleanName.isEmpty()) {
+            throw new IllegalArgumentException("Название проекта не может быть пустым!");
+        }
+        String cleanComment = (comment != null && !comment.trim().isEmpty()) ? comment.trim() : null;
+
+        Optional<Project> existingOpt = projectRepo.findByNameIgnoreCase(cleanName);
+        if (existingOpt.isPresent()) {
+            Project existing = existingOpt.get();
+            if (!existing.isActive()) {
+                existing.setActive(true);
+                existing.setComment(cleanComment);
+                projectRepo.save(existing);
+                serviceTools.log("Справочник проектов: восстановлен архивный проект «" + cleanName + "»");
+                return;
+            }
+            throw new IllegalArgumentException("Проект с названием «" + cleanName + "» уже существует!");
+        }
+
+        projectRepo.save(new Project(cleanName, cleanComment));
+        serviceTools.log("Справочник проектов: добавлен новый проект «" + cleanName + "»");
+    }
+
+    /**
+     * Обновляет название и комментарий проекта (если к нему ещё не привязаны операции).
+     */
+    @Transactional
+    public void editProject(Long id, String name, String comment) {
+        Project project = projectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Проект не найден!"));
+        if (transactionRepo.findUsedProjectIds().contains(id)) {
+            throw new IllegalArgumentException("Нельзя изменить проект: к нему уже привязаны расходные операции!");
+        }
+        String cleanName = (name != null) ? name.trim() : "";
+        if (cleanName.isEmpty()) {
+            throw new IllegalArgumentException("Название проекта не может быть пустым!");
+        }
+        Optional<Project> duplicate = projectRepo.findByNameIgnoreCase(cleanName);
+        if (duplicate.isPresent() && !duplicate.get().getId().equals(id)) {
+            throw new IllegalArgumentException("Проект с названием «" + cleanName + "» уже существует!");
+        }
+
+        project.setName(cleanName);
+        project.setComment(comment != null && !comment.trim().isEmpty() ? comment.trim() : null);
+        projectRepo.save(project);
+        serviceTools.log("Справочник проектов: обновлён проект ID=" + id + " («" + cleanName + "»)");
+    }
+
+    /**
+     * Удаляет неиспользуемый проект из справочника.
+     */
+    @Transactional
+    public void deleteProject(Long id) {
+        Project project = projectRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Проект не найден!"));
+        if (transactionRepo.findUsedProjectIds().contains(id)) {
+            throw new IllegalArgumentException("Нельзя удалить проект: к нему привязаны операции!");
+        }
+        projectRepo.delete(project);
+        serviceTools.log("Справочник проектов: удалён проект «" + project.getName() + "»");
+    }
+
 }

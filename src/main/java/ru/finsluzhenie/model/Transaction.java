@@ -60,6 +60,12 @@ public class Transaction {
     @JoinColumn(name = "parent_id")
     private Transaction parentTransaction;
 
+    // Аналитическое субконто — привязка расхода к конкретному проекту (может быть null)
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "project_id")
+    private Project project;
+
+
     public Transaction() {}
 
     public Long getId() { return id; }
@@ -82,4 +88,7 @@ public class Transaction {
     public void setOpeningBalance(boolean openingBalance) { this.openingBalance = openingBalance; }
     public Transaction getParentTransaction() { return parentTransaction; }
     public void setParentTransaction(Transaction parentTransaction) { this.parentTransaction = parentTransaction; }
+    public Project getProject() { return project; }
+    public void setProject(Project project) { this.project = project; }
+
 }

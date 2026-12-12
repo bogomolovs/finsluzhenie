@@ -50,6 +50,16 @@ function openEditModal(btn) {
     catSelect.style.color = hasChildren ? '#64748b' : '#1e293b';
 
     document.getElementById('editModal').style.display = 'flex';
+
+    const editProjectGroup = document.getElementById('editProjectGroup');
+    const editProject = document.getElementById('editProject');
+    if (isIncome) {
+        if (editProjectGroup) editProjectGroup.style.display = 'none';
+        if (editProject) editProject.value = '';
+    } else {
+        if (editProjectGroup) editProjectGroup.style.display = 'block';
+        if (editProject) editProject.value = btn.dataset.project || '';
+    }
 }
 
 /**
