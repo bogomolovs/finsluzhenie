@@ -62,6 +62,8 @@ public class ReportController {
         model.addAttribute("totalExpense", data.totalExpense());
         model.addAttribute("netPeriod", data.totalIncome().subtract(data.totalExpense()));
         model.addAttribute("expenseByCategory", data.expenseByCategory());
+        model.addAttribute("expenseByProject", data.expenseByProject());
+
 
         model.addAttribute("categories", reportService.getAllCategories());
         model.addAttribute("paymentMethods", PaymentMethod.values());

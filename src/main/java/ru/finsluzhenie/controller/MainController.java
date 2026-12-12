@@ -438,7 +438,6 @@ public class MainController {
         TransactionService.AdvanceDetailsDto details = transactionService.getAdvanceDetails(id);
         List<ClosedPeriod> closedPeriods = periodLockService.getAllClosedPeriods();
 
-        // Собираем ID дочерних чеков подотчёта, попавших в закрытые периоды
         Set<Long> closedChildIds = details.children().stream()
                 .filter(ch -> closedPeriods.stream().anyMatch(p -> !ch.getDate().isBefore(p.getStartDate()) && !ch.getDate().isAfter(p.getEndDate())))
                 .map(Transaction::getId)
@@ -452,6 +451,7 @@ public class MainController {
         model.addAttribute("closedChildIds", closedChildIds);
         model.addAttribute("currentDate", LocalDate.now());
         model.addAttribute("categories", categoryService.getActiveExpenseCategoriesWithoutAdvance());
+        model.addAttribute("projects", categoryService.getActiveProjects()); // <-- Добавьте эту строку
         return "advance";
     }
 
@@ -460,33 +460,34 @@ public class MainController {
      */
     @PostMapping("/advance/{id}/add")
     public String addAdvanceItem(@PathVariable Long id,
-                                 @RequestParam(required = false) PaymentMethod paymentMethod,
                                  @RequestParam BigDecimal amount,
-                                 @RequestParam LocalDate date,
-                                 @RequestParam(required = false) Long categoryId,
+                                 @RequestParam(required = false) LocalDate date,
+                                 @RequestParam Long categoryId,
+                                 @RequestParam(required = false) Long projectId,
                                  @RequestParam(required = false) String comment,
                                  RedirectAttributes ra) {
         try {
-            transactionService.addAdvanceItem(id, paymentMethod, amount, date, categoryId, comment);
+            PaymentMethod paymentMethod = transactionService.getAdvanceDetails(id).parent().getPaymentMethod();
+            transactionService.addAdvanceItem(id, paymentMethod, amount, date, categoryId, comment, projectId);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
         return "redirect:/advance/" + id;
     }
-
     /**
      * Сохраняет изменения вложенной позиции расхода внутри подотчёта.
      */
-    @PostMapping("/advance/{parentId}/edit/{childId}")
+    @PostMapping("/advance/{parentId}/edit-item/{childId}")
     public String editAdvanceItem(@PathVariable Long parentId,
                                   @PathVariable Long childId,
                                   @RequestParam BigDecimal amount,
-                                  @RequestParam LocalDate date,
+                                  @RequestParam(required = false) LocalDate date,
                                   @RequestParam(required = false) Long categoryId,
+                                  @RequestParam(required = false) Long projectId,
                                   @RequestParam(required = false) String comment,
                                   RedirectAttributes ra) {
         try {
-            transactionService.editAdvanceItem(parentId, childId, amount, date, categoryId, comment);
+            transactionService.editAdvanceItem(parentId, childId, amount, date, categoryId, projectId, comment);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }

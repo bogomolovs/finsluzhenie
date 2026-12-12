@@ -42,7 +42,8 @@ public class ReportService {
             BigDecimal totalIncomeNonCash,
             BigDecimal totalIncome,
             BigDecimal totalExpense,
-            Map<String, BigDecimal> expenseByCategory
+            Map<String, BigDecimal> expenseByCategory,
+            Map<String, BigDecimal> expenseByProject
     ) {}
 
     // Строка таблицы остатков на 1-е число конкретного месяца
@@ -114,6 +115,8 @@ public class ReportService {
         BigDecimal totalIncomeNonCash = BigDecimal.ZERO;
         BigDecimal totalExpense = BigDecimal.ZERO;
         Map<String, BigDecimal> expenseByCategory = new LinkedHashMap<>();
+        Map<String, BigDecimal> expenseByProject = new LinkedHashMap<>();
+
 
         List<Transaction> advanceParents = new ArrayList<>();
         Map<Long, BigDecimal> advanceSpentInPeriod = new HashMap<>();
@@ -156,6 +159,8 @@ public class ReportService {
                     if (categoryId == null || (t.getExpenseCategory() != null && t.getExpenseCategory().getId().equals(categoryId))) {
                         detailExpenses.add(t);
                         expenseByCategory.put(catName, expenseByCategory.getOrDefault(catName, BigDecimal.ZERO).add(t.getAmount()));
+                        String projName = (t.getProject() != null) ? t.getProject().getName() : "Без проекта";
+                        expenseByProject.put(projName, expenseByProject.getOrDefault(projName, BigDecimal.ZERO).add(t.getAmount()));
                     }
                 }
             }
@@ -186,11 +191,13 @@ public class ReportService {
 
             if (totalUnclosedAdvance.compareTo(BigDecimal.ZERO) > 0) {
                 expenseByCategory.put("Подотчет (остаток на руках)", totalUnclosedAdvance);
+                expenseByProject.put("Подотчет (остаток на руках)", totalUnclosedAdvance);
+
             }
         }
 
         return new ReportData(start, end, incomes, expenses, detailExpenses, totalIncomeCash, totalIncomeNonCash,
-                totalIncomeCash.add(totalIncomeNonCash), totalExpense, expenseByCategory);
+                totalIncomeCash.add(totalIncomeNonCash), totalExpense, expenseByCategory, expenseByProject);
     }
     /**
      * Определяет диапазон лет в базе и формирует таблицу остатков на 1-е число каждого месяца для выбранного года.

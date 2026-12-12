@@ -502,6 +502,65 @@
         </div>
     </div>
 
+    <!-- БЛОК 4: СВОДКА РАСХОДОВ ПО ПРОЕКТАМ (СУБКОНТО) -->
+    <div class="card collapsed" th:if="${section == 'ALL' or section == 'EXPENSE'}">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="color: #1d4ed8; border-left: 4px solid #2563eb; background: #eff6ff; flex-wrap: wrap; gap: 8px;">
+            <span><span class="toggle-arrow">▸</span> 4. Отчет расхода средств по проектам</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <span style="font-size: 13px; font-weight: 500; color: #1e40af;">
+                    всего за период: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                </span>
+                <span style="font-size: 13px; font-weight: 600;"
+                      th:text="'(' + ${#maps.size(expenseByProject)} + ' поз.)'">(0 поз.)</span>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #bfdbfe; color:#1d4ed8; padding:2px 8px;">🖨</button>
+            </div>
+        </div>
+
+        <div class="collapsible-body">
+            <table>
+                <thead>
+                <tr>
+                    <th>Проект (субконто)</th>
+                    <th class="text-right">Потрачено за период</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#maps.isEmpty(expenseByProject)}">
+                    <td colspan="2" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
+                </tr>
+                <tr th:each="entry : ${expenseByProject}"
+                    th:with="isUnclosed=${entry.key == 'Подотчет (остаток на руках)'}, isNoProj=${entry.key == 'Без проекта'}"
+                    th:data-proj="${entry.key}"
+                    onclick="openProjectDetails(this)"
+                    th:style="${isUnclosed}
+                        ? 'cursor: pointer; background-color: #fffbeb; border-left: 4px solid #f59e0b;'
+                        : 'cursor: pointer;'"
+                    title="Нажмите, чтобы посмотреть детализацию по датам, категориям и суммам">
+                    <td>
+                        <span th:if="${!isUnclosed and !isNoProj}" style="margin-right: 4px;">📁</span>
+                        <span th:text="${entry.key}"
+                              th:style="${isUnclosed} ? 'color: #b45309; font-weight: 700;' : (${isNoProj} ? 'color: #64748b;' : 'font-weight: 600; color: #1e3a8a;')">Проект</span>
+                        <span style="font-size: 11px; color: #64748b; margin-left: 6px;">🔍</span>
+                    </td>
+                    <td class="text-right"
+                        th:style="${isUnclosed} ? 'font-weight: 700; color: #b45309; white-space: nowrap;' : 'font-weight: 600; white-space: nowrap;'"
+                        th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
+                </tr>
+                </tbody>
+                <tbody th:unless="${#maps.isEmpty(expenseByProject)}">
+                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                    <td>Итого расход:</td>
+                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
 </div>
 
 <!-- Скрытый справочник операций для мгновенной детализации по типу трат -->
@@ -509,6 +568,7 @@
     <div th:each="exp : ${detailExpenses}"
          class="exp-item"
          th:data-cat="${exp.expenseCategory != null ? exp.expenseCategory.name : 'Без категории'}"
+         th:data-proj="${exp.expenseCategory != null and exp.expenseCategory.name == 'Подотчет (остаток на руках)' ? 'Подотчет (остаток на руках)' : (exp.project != null ? exp.project.name : 'Без проекта')}"
          th:data-date="${#temporals.format(exp.date, 'dd-MM-yyyy')}"
          th:data-pm="${exp.paymentMethod.title}"
          th:data-comment="${exp.comment != null ? exp.comment : ''}"
@@ -578,6 +638,44 @@
                     <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-date')}</td>
                     <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-pm')}</td>
                     <td style="padding:8px; color:#475569;">${comment}</td>
+                    <td style="padding:8px; text-align:right; font-weight:600; white-space:nowrap;">${item.getAttribute('data-amount')}</td>
+                `;
+                tbody.appendChild(tr);
+                sum += parseFloat(item.getAttribute('data-raw') || '0');
+            }
+        });
+
+        const formattedSum = sum.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(',', '.') + ' ₽';
+        document.getElementById('modalCatTotal').textContent = formattedSum;
+
+        document.getElementById('catDetailModal').style.display = 'flex';
+    }
+
+    function openProjectDetails(rowEl) {
+        const projName = rowEl.getAttribute('data-proj');
+        document.getElementById('modalCatTitle').textContent = 'Проект: ' + projName;
+
+        const tbody = document.getElementById('modalCatBody');
+        tbody.innerHTML = '';
+
+        let sum = 0;
+        const items = document.querySelectorAll('#hiddenExpensesData .exp-item');
+        items.forEach(item => {
+            if (item.getAttribute('data-proj') === projName) {
+                const tr = document.createElement('tr');
+                tr.style.borderBottom = '1px solid #e2e8f0';
+                if (item.getAttribute('data-pm') === 'Безналичные') {
+                    tr.style.backgroundColor = '#f0f7ff';
+                }
+
+                const cat = item.getAttribute('data-cat') || '';
+                const comment = item.getAttribute('data-comment') || '';
+                const desc = comment ? `<strong>[${cat}]</strong> ${comment}` : `<strong>[${cat}]</strong>`;
+
+                tr.innerHTML = `
+                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-date')}</td>
+                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-pm')}</td>
+                    <td style="padding:8px; color:#475569;">${desc}</td>
                     <td style="padding:8px; text-align:right; font-weight:600; white-space:nowrap;">${item.getAttribute('data-amount')}</td>
                 `;
                 tbody.appendChild(tr);

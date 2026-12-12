@@ -500,8 +500,15 @@ public class TransactionService {
      * @throws IllegalArgumentException если подотчёт или категория не найдены, сумма некорректна, дата в будущем или период закрыт
      */
     @Transactional
-    public void addAdvanceItem(Long parentId, PaymentMethod paymentMethod, BigDecimal amount,
-                               LocalDate date, Long categoryId, String comment) {
+    public void addAdvanceItem(
+            Long parentId,
+            PaymentMethod paymentMethod,
+            BigDecimal amount,
+            LocalDate date,
+            Long categoryId,
+            String comment,
+            Long projectId) {
+
         Transaction parent = transactionRepo.findById(parentId)
                 .orElseThrow(() -> {
                     serviceTools.log("Ошибка добавления позиции: родительский подотчет с ID=" + parentId + " не найден.");
@@ -526,26 +533,33 @@ public class TransactionService {
         ExpenseCategory category = null;
         if (categoryId != null) {
             category = expenseCategoryRepo.findById(categoryId)
-                    .orElseThrow(() -> {
-                        serviceTools.log("Ошибка добавления позиции в подотчет ID=" + parentId + ": тип трат ID=" + categoryId + " не найден.");
-                        return new IllegalArgumentException("Выбранный тип трат (ID=" + categoryId + ") не найден.");
-                    });
+                    .orElseThrow(() -> new IllegalArgumentException("Выбранный тип трат (ID=" + categoryId + ") не найден."));
+        }
+
+        Project project = null;
+        if (projectId != null) {
+            project = projectRepo.findById(projectId)
+                    .orElseThrow(() -> new IllegalArgumentException("Выбранный проект (ID=" + projectId + ") не найден."));
         }
 
         Transaction child = new Transaction();
         child.setIncome(false);
-        child.setPaymentMethod(paymentMethod != null ? paymentMethod : parent.getPaymentMethod());
+        child.setPaymentMethod(parent.getPaymentMethod());
         child.setAmount(amount);
         child.setDate(effectiveDate);
         child.setExpenseCategory(category);
+        child.setProject(project);
         child.setComment(comment != null ? comment.trim() : "");
         child.setParentTransaction(parent);
         transactionRepo.save(child);
 
         String catInfo = (category != null) ? ", тип: " + category.getName() : "";
+        String projInfo = (project != null) ? ", проект: «" + project.getName() + "»" : "";
         String commentInfo = !child.getComment().isEmpty() ? ", примечание: «" + child.getComment() + "»" : "";
-        serviceTools.log("Добавлена позиция в подотчет ID=" + parentId + " (позиция ID=" + child.getId() + ")"
-                + " от " + child.getDate() + ": " + child.getAmount() + " ₽" + catInfo + commentInfo);
+        serviceTools.log("Добавлена позиция ID=" + child.getId()
+                + " в подотчет ID=" + parentId
+                + " от " + child.getDate() + ": " + child.getAmount() + " ₽"
+                + catInfo + projInfo + commentInfo);
     }
 
     /**
@@ -560,8 +574,8 @@ public class TransactionService {
      * @throws IllegalArgumentException если позиция не найдена, не принадлежит данному подотчёту, сумма/дата некорректны или период закрыт
      */
     @Transactional
-    public void editAdvanceItem(Long parentId, Long childId, BigDecimal amount,
-                                LocalDate date, Long categoryId, String comment) {
+    public void editAdvanceItem(Long parentId, Long childId, BigDecimal amount, LocalDate date,
+                                Long categoryId, Long projectId, String comment) {
         if (date != null && date.isAfter(LocalDate.now())) {
             serviceTools.log("Ошибка редактирования позиции ID=" + childId + " подотчета ID=" + parentId + ": дата в будущем (" + date + ")");
             throw new IllegalArgumentException("Нельзя указывать дату в будущем!");

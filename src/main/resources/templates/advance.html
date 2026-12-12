@@ -146,7 +146,14 @@
 
                     <label>Описание (за что / чек)</label>
                     <input type="text" name="comment" placeholder="Например: Хозтовары по чеку №12">
-
+                    <label>Проект (субконто)</label>
+                    <select name="projectId">
+                        <option value="">— Без проекта —</option>
+                        <option th:each="p : ${projects}"
+                                th:value="${p.id}"
+                                th:text="${p.name}"
+                                th:title="${p.comment}"></option>
+                    </select>
                     <button type="submit" class="btn btn-red">Добавить позицию</button>
                 </form>
             </div>
@@ -188,13 +195,20 @@
                     <tr th:each="ch : ${children}">
                         <td style="white-space:nowrap;" th:text="${#temporals.format(ch.date, 'dd-MM-yyyy')}"></td>
                         <td th:text="${ch.expenseCategory != null ? ch.expenseCategory.name : '—'}"></td>
-                        <td style="color:#475569;" th:text="${ch.comment != null ? ch.comment : ''}"></td>
+                        <td style="color:#475569;">
+                            <span th:if="${ch.project != null}"
+                                  th:text="'📁 ' + ${ch.project.name}"
+                                  th:title="${ch.project.comment}"
+                                  style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:4px; padding:1px 6px; font-size:11px; margin-right:5px;"></span>
+                            <span th:text="${ch.comment != null ? ch.comment : ''}"></span>
+                        </td>
                         <td class="text-right" style="font-weight:bold; color:#dc2626; white-space:nowrap;"
                             th:text="'−' + ${#numbers.formatDecimal(ch.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
                         <td class="text-right" style="white-space: nowrap;">
 
                             <!-- Если подотчёт ОТКРЫТ и сам чек НЕ в закрытом периоде -->
-                            <th:block th:unless="${!#authorization.expression('hasRole(''CASHIER'')') or isLocked or closedChildIds.contains(ch.id)}">                                <button type="button"
+                            <th:block th:unless="${!#authorization.expression('hasRole(''CASHIER'')') or isLocked or closedChildIds.contains(ch.id)}">
+                                <button type="button"
                                         class="btn btn-edit"
                                         style="margin-right:4px;"
                                         title="Редактировать"
@@ -203,6 +217,7 @@
                                         th:data-amount="${ch.amount}"
                                         th:data-date="${ch.date}"
                                         th:data-cat="${ch.expenseCategory != null ? ch.expenseCategory.id : ''}"
+                                        th:data-project="${ch.project != null ? ch.project.id : ''}"
                                         th:data-comment="${ch.comment != null ? ch.comment : ''}"
                                         onclick="openAdvanceEditModal(this)">✎</button>
 
@@ -213,7 +228,6 @@
                                     <button type="submit" class="btn btn-del" title="Удалить">✕</button>
                                 </form>
                             </th:block>
-
 
                             <!-- Если подотчёт или чек ЗАКРЫТЫ — показываем значок замка 🔒 -->
                             <span th:if="${isLocked or closedChildIds.contains(ch.id)}"
@@ -239,11 +253,6 @@
         <form id="advanceEditForm" method="post" style="margin:0;">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
 
-            <label>Тип трат</label>
-            <select id="advEditCat" name="categoryId" required>
-                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}"></option>
-            </select>
-
             <div style="display:flex; gap:10px;">
                 <div style="flex:1;">
                     <label>Сумма (₽)</label>
@@ -258,7 +267,18 @@
             <label>Описание (за что / чек)</label>
             <input id="advEditComment" type="text" name="comment">
 
-            <button type="submit" class="btn" style="background:#2563eb; color:#fff; width:100%;">Сохранить изменения</button>
+            <label>Тип трат</label>
+            <select id="advEditCat" name="categoryId" required>
+                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}"></option>
+            </select>
+
+            <label>Проект (субконто)</label>
+            <select id="advEditProject" name="projectId" style="margin-bottom: 16px;">
+                <option value="">— Без проекта —</option>
+                <option th:each="p : ${projects}" th:value="${p.id}" th:text="${p.name}"></option>
+            </select>
+
+            <button type="submit" class="btn btn-blue btn-w100">Сохранить изменения</button>
         </form>
     </div>
 </div>
