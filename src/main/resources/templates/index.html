@@ -937,6 +937,7 @@
     </div>
 </div>
 <!-- Модальное окно: Управление справочником проектов -->
+<!-- Методы обработки окна заменены в связи с переходом на JSON
 <div id="projectsModal" th:if="${#authorization.expression('hasRole(''CASHIER'')')}"
      onclick="if(event.target === this) this.style.display='none'"
      style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px;">
@@ -948,7 +949,7 @@
                     style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b; line-height: 1;">✕</button>
         </div>
 
-        <!-- Форма добавления нового проекта -->
+        &lt;!&ndash; Форма добавления нового проекта &ndash;&gt;
         <form th:action="@{/project/add}" method="post"
               style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;">
             <div style="font-size: 12.5px; font-weight: 700; color: #334155;">Добавить новый проект:</div>
@@ -957,7 +958,7 @@
             <button type="submit" class="btn btn-green btn-w100">+ Добавить проект</button>
         </form>
 
-        <!-- Список существующих проектов -->
+        &lt;!&ndash; Список существующих проектов &ndash;&gt;
         <div th:if="${#lists.isEmpty(projects)}"
              style="text-align: center; color: #94a3b8; font-size: 13px; padding: 14px; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;">
             Список проектов пока пуст.
@@ -966,7 +967,7 @@
         <div th:if="${!#lists.isEmpty(projects)}" style="display: flex; flex-direction: column; gap: 8px;">
             <div th:each="p : ${projects}"
                  style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px;">
-                <!-- Если к проекту НЕ привязаны операции — разрешаем редактирование и удаление -->
+                &lt;!&ndash; Если к проекту НЕ привязаны операции — разрешаем редактирование и удаление &ndash;&gt;
                 <th:block th:if="${!usedProjectIds.contains(p.id)}">
                     <form th:action="@{/project/edit/{id}(id=${p.id})}" method="post"
                           style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px;">
@@ -976,6 +977,70 @@
                             <button type="submit" class="btn btn-sm btn-green">💾 Сохранить</button>
                             <button type="submit" th:formaction="@{/project/delete/{id}(id=${p.id})}"
                                     onclick="return confirm('Удалить этот проект?');"
+                                    class="btn btn-sm btn-del">✕ Удалить</button>
+                        </div>
+                    </form>
+                </th:block>
+
+                &lt;!&ndash; Если к проекту УЖЕ привязаны операции — блокируем изменение (🔒) &ndash;&gt;
+                <div th:if="${usedProjectIds.contains(p.id)}"
+                     style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <div>
+                        <strong style="color: #1e293b; font-size: 13.5px;" th:text="${p.name}"></strong>
+                        <div th:if="${p.comment != null and !p.comment.isEmpty()}"
+                             th:text="${p.comment}"
+                             style="font-size: 12px; color: #64748b;"></div>
+                    </div>
+                    <span title="Проект используется в операциях — изменение и удаление заблокированы"
+                          style="color: #888; font-size: 15px; cursor: help;">🔒</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+-->
+<!-- Модальное окно: Управление справочником проектов (AJAX/JSON без закрытия окна) -->
+<div id="projectsModal" th:if="${#authorization.expression('hasRole(''CASHIER'')')}"
+     onclick="if(event.target === this) this.style.display='none'"
+     style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #fff; border-radius: 10px; max-width: 500px; width: 100%; padding: 22px; box-shadow: 0 15px 35px rgba(0,0,0,0.25); max-height: 92vh; overflow-y: auto;">
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+            <strong style="font-size: 17px; color: #1e293b;">📁 Справочник проектов</strong>
+            <button type="button" onclick="document.getElementById('projectsModal').style.display='none'"
+                    style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b; line-height: 1;">✕</button>
+        </div>
+
+        <!-- Плашка уведомлений об успехе / ошибке внутри окна -->
+        <div id="projectsModalAlert" style="display:none; padding:8px 12px; border-radius:6px; font-size:13px; font-weight:600; margin-bottom:12px;"></div>
+
+        <!-- Форма добавления нового проекта -->
+        <form id="addProjectForm" th:action="@{/project/add}" method="post" onsubmit="submitAddProject(event)"
+              style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="font-size: 12.5px; font-weight: 700; color: #334155;">Добавить новый проект:</div>
+            <input type="text" name="name" placeholder="Название проекта (обязательно)" required maxlength="150">
+            <input type="text" name="comment" placeholder="Комментарий или описание (необязательно)" maxlength="255">
+            <button type="submit" class="btn btn-green btn-w100">+ Добавить проект</button>
+        </form>
+
+        <!-- Контейнер списка проектов (динамически перерисовывается из JSON) -->
+        <div id="projectsListContainer" style="display: flex; flex-direction: column; gap: 8px;">
+            <div th:if="${#lists.isEmpty(projects)}"
+                 style="text-align: center; color: #94a3b8; font-size: 13px; padding: 14px; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;">
+                Список проектов пока пуст.
+            </div>
+
+            <div th:each="p : ${projects}"
+                 style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px;">
+                <!-- Если к проекту НЕ привязаны операции — разрешаем редактирование и удаление -->
+                <th:block th:if="${!usedProjectIds.contains(p.id)}">
+                    <form th:onsubmit="|submitEditProject(event, ${p.id})|"
+                          style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 0;">
+                        <input type="text" name="name" th:value="${p.name}" required maxlength="150" style="font-weight: 600;">
+                        <input type="text" name="comment" th:value="${p.comment}" placeholder="Комментарий" maxlength="255" style="font-size: 12.5px;">
+                        <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                            <button type="submit" class="btn btn-sm btn-green">💾 Сохранить</button>
+                            <button type="button" th:onclick="|submitDeleteProject(${p.id})|"
                                     class="btn btn-sm btn-del">✕ Удалить</button>
                         </div>
                     </form>
@@ -998,8 +1063,11 @@
     </div>
 </div>
 
+
 <script th:if="${#authorization.expression('hasRole(''CASHIER'')')}" src="/js/index-modals.js"></script>
 <script th:if="${#authorization.expression('hasRole(''CASHIER'')')}" src="/js/users-modal.js"></script>
+<script th:if="${#authorization.expression('hasRole(''CASHIER'')')}" src="/js/projects-modal.js"></script>
+
 <script src="/js/journal-resizer.js"></script>
 <script src="/js/pwa-init.js"></script>
 

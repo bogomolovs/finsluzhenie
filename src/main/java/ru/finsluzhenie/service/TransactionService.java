@@ -335,7 +335,7 @@ public class TransactionService {
      */
     @Transactional
     public void editTransaction(Long id, PaymentMethod paymentMethod, BigDecimal amount, LocalDate date,
-                                Long categoryId, Long incomeCategoryId, String comment) {
+                                Long categoryId, Long incomeCategoryId, Long projectId, String comment) {
         if (date != null && date.isAfter(LocalDate.now())) {
             serviceTools.log("Ошибка редактирования операции ID=" + id + ": указана дата в будущем (" + date + ")");
             throw new IllegalArgumentException("Нельзя указывать дату в будущем!");
@@ -354,10 +354,8 @@ public class TransactionService {
         // Проверяем, что ни старая, ни новая дата операции не попадают в закрытый расчётный период
         if (periodLockService.isDateLocked(t.getDate()) || (date != null && periodLockService.isDateLocked(date))) {
             serviceTools.log("Отказ в редактировании операции ID=" + id + ": период закрыт для изменений.");
-            // Определяем, какая из двух дат (старая или новая) нарушает запрет, и передаём её для текста ошибки
             LocalDate lockedDate = periodLockService.isDateLocked(t.getDate()) ? t.getDate() : date;
             throw new IllegalArgumentException(periodLockService.getLockedMessage(lockedDate));
-
         }
 
         // Сохраняем старые значения полей для формирования истории изменений в логе
@@ -368,6 +366,7 @@ public class TransactionService {
         String oldCat = t.isIncome()
                 ? (t.getIncomeCategory() != null ? t.getIncomeCategory().getName() : "—")
                 : (t.getExpenseCategory() != null ? t.getExpenseCategory().getName() : "—");
+        String oldProject = (!t.isIncome() && t.getProject() != null) ? t.getProject().getName() : "—";
         String oldComment = t.getComment() != null ? t.getComment() : "";
 
         // Обновляем реквизиты транзакции
@@ -385,6 +384,7 @@ public class TransactionService {
                     })
                     : null;
             t.setIncomeCategory(incCat);
+            t.setProject(null);
         } else {
             ExpenseCategory expCat = (categoryId != null)
                     ? expenseCategoryRepo.findById(categoryId)
@@ -394,6 +394,15 @@ public class TransactionService {
                     })
                     : null;
             t.setExpenseCategory(expCat);
+
+            Project project = (projectId != null)
+                    ? projectRepo.findById(projectId)
+                    .orElseThrow(() -> {
+                        serviceTools.log("Ошибка редактирования расхода ID=" + id + ": проект ID=" + projectId + " не найден.");
+                        return new IllegalArgumentException("Выбранный проект (ID=" + projectId + ") не найден.");
+                    })
+                    : null;
+            t.setProject(project);
         }
         t.setComment(comment != null ? comment.trim() : "");
         transactionRepo.save(t);
@@ -417,6 +426,9 @@ public class TransactionService {
                 ? (t.getIncomeCategory() != null ? t.getIncomeCategory().getName() : "—")
                 : (t.getExpenseCategory() != null ? t.getExpenseCategory().getName() : "—");
         if (!oldCat.equals(newCat)) changes.add("тип: «" + oldCat + "» → «" + newCat + "»");
+
+        String newProject = (!t.isIncome() && t.getProject() != null) ? t.getProject().getName() : "—";
+        if (!oldProject.equals(newProject)) changes.add("проект: «" + oldProject + "» → «" + newProject + "»");
 
         String newComment = t.getComment() != null ? t.getComment() : "";
         if (!oldComment.equals(newComment)) changes.add("примечание: «" + oldComment + "» → «" + newComment + "»");

@@ -25,6 +25,11 @@ import java.util.stream.Collectors;
 import ru.finsluzhenie.model.UserRole;
 import ru.finsluzhenie.service.UserService;
 
+import org.springframework.http.ResponseEntity;
+import ru.finsluzhenie.model.Project;
+import java.util.Map;
+
+
 /**
  * Главный веб-контроллер приложения «ФинСлужение».
  * Отвечает за:
@@ -268,9 +273,10 @@ public class MainController {
                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
                                   @RequestParam(defaultValue = "false") boolean asc,
                                   @RequestParam(required = false) Long incomeCategoryId,
+                                  @RequestParam(required = false) Long projectId,
                                   RedirectAttributes ra) {
         try {
-            transactionService.editTransaction(id, paymentMethod, amount, date, categoryId, incomeCategoryId, comment);
+            transactionService.editTransaction(id, paymentMethod, amount, date, categoryId, incomeCategoryId, projectId, comment);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -382,10 +388,10 @@ public class MainController {
     }
 
     // ==================== УПРАВЛЕНИЕ СПРАВОЧНИКОМ ПРОЕКТОВ ====================
-
-    /**
+/* Закомментированы старые методы - переходим на JSON
+    *//**
      * Добавляет новый проект в справочник.
-     */
+     *//*
     @PostMapping("/project/add")
     public String addProject(@RequestParam String name,
                              @RequestParam(required = false) String comment,
@@ -399,9 +405,9 @@ public class MainController {
         return "redirect:/";
     }
 
-    /**
+    *//**
      * Обновляет название и комментарий проекта.
-     */
+     *//*
     @PostMapping("/project/edit/{id}")
     public String editProject(@PathVariable Long id,
                               @RequestParam String name,
@@ -416,9 +422,9 @@ public class MainController {
         return "redirect:/";
     }
 
-    /**
+    *//**
      * Удаляет неиспользуемый проект из справочника.
-     */
+     *//*
     @PostMapping("/project/delete/{id}")
     public String deleteProject(@PathVariable Long id, RedirectAttributes ra) {
         try {
@@ -428,7 +434,69 @@ public class MainController {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
         return "redirect:/";
+    }*/
+
+    // ==================== УПРАВЛЕНИЕ СПРАВОЧНИКОМ ПРОЕКТОВ (JSON API) ====================
+
+    /**
+     * Добавляет новый проект и возвращает обновлённый список проектов в формате JSON.
+     */
+    @PostMapping("/project/add")
+    @ResponseBody
+    public ResponseEntity<?> addProject(@RequestParam String name,
+                                        @RequestParam(required = false) String comment) {
+        try {
+            categoryService.addProject(name, comment);
+            return ResponseEntity.ok(buildProjectsJsonResponse("Проект «" + name.trim() + "» добавлен."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
+
+    /**
+     * Обновляет название и комментарий проекта и возвращает обновлённый список в JSON.
+     */
+    @PostMapping("/project/edit/{id}")
+    @ResponseBody
+    public ResponseEntity<?> editProject(@PathVariable Long id,
+                                         @RequestParam String name,
+                                         @RequestParam(required = false) String comment) {
+        try {
+            categoryService.editProject(id, name, comment);
+            return ResponseEntity.ok(buildProjectsJsonResponse("Проект «" + name.trim() + "» обновлён."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Удаляет неиспользуемый проект и возвращает обновлённый список в JSON.
+     */
+    @PostMapping("/project/delete/{id}")
+    @ResponseBody
+    public ResponseEntity<?> deleteProject(@PathVariable Long id) {
+        try {
+            categoryService.deleteProject(id);
+            return ResponseEntity.ok(buildProjectsJsonResponse("Проект удалён."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * Собирает единый JSON-ответ со списком активных проектов и набором ID используемых проектов.
+     */
+    private Map<String, Object> buildProjectsJsonResponse(String message) {
+        List<Project> projects = categoryService.getActiveProjects();
+        Set<Long> usedIds = transactionService.getJournalMetadata().usedProjectIds();
+        return Map.of(
+                "message", message,
+                "projects", projects,
+                "usedProjectIds", usedIds
+        );
+    }
+
+
 
 
     // ==================== ДЕТАЛИЗАЦИЯ ПОДОТЧЁТОВ ====================
