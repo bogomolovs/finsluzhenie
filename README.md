@@ -5,6 +5,7 @@
 ![Java](https://img.shields.io/badge/Java-17%20LTS-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57)
+[![License: MIT](https://shields.io)](LICENSE)
 
 
 
@@ -133,4 +134,5 @@ src/main/
 * **Версия ПО:** `v2.3.0`
 * **Схема БД:** `v7` (ожидается `v7`)
 
-© 2026 Все права защищены. Код опубликован в ознакомительных целях для портфолио.
+## Лицензия
+© 2026 bogomolovs. Проект распространяется под открытой лицензией **MIT License** — подробности смотрите в файле [LICENSE](LICENSE).
