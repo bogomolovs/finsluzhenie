@@ -5,7 +5,7 @@
 ![Java](https://img.shields.io/badge/Java-17%20LTS-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57)
-[![License: MIT](https://shields.io)](LICENSE)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 
 
