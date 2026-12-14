@@ -37,7 +37,7 @@ public class DataInitializer {
      *
      * @param version строка версии приложения из свойства {@code app.version}
      */
-    @Value("${app.version:v2.1.0}")
+    @Value("${app.version:v2.3.0}")
     public void setAppVersion(String version) {
         APP_VERSION = version.trim();
     }
@@ -49,7 +49,7 @@ public class DataInitializer {
     /**
      * Ожидаемая версия схемы базы данных (v4 включает таблицу пользователей {@code app_users}).
      */
-    public static final int EXPECTED_DB_VERSION = 6;
+    public static final int EXPECTED_DB_VERSION = 7;
 
     // Логин первоначального кассира из конфигурации / переменных окружения
     @Value("${app.security.username:kassir}")

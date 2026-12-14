@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://thymeleaf.org" xmlns:sec="http://thymeleaf.org">
+<head>
+    <th:block th:replace="~{fragments/head :: commonHead('Бюджет и контроль лимитов — Система учета')}"></th:block>
+    <script src="/js/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- Верхнее контекстное меню в едином стиле с остальными страницами -->
+<nav class="navbar">
+    <div class="navbar-inner">
+        <!-- Левая некликабельная плашка с логотипом-колоском в едином стиле со всеми кнопками -->
+        <div style="display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+            <img th:src="@{/favicon.png}" alt="Логотип ФС" width="22" height="22" style="width: 22px; height: 22px; border-radius: 5px; object-fit: contain; display: block;">
+        </div>
+
+        <!-- Правая группа кнопок: "Назад" и "Выход" -->
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <!-- Кнопка "Назад" с зелёной изогнутой стрелкой возврата -->
+            <a th:href="@{/}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                📒 Журнал
+            </a>
+
+            <!-- Кнопка "Отчеты" -->
+            <a th:href="@{/reports}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                📊 Отчеты
+            </a>
+            <!-- Кнопка Бюджет" -->
+            <span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.24); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+                🎯 Бюджет
+            </span>
+
+            <form th:action="@{/logout}" method="post" style="margin: 0;">
+                <button type="submit"
+                        style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; font-family: inherit; cursor: pointer; transition: background 0.2s;"
+                        onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+                        onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                        <polyline points="16 17 21 12 16 7"/>
+                        <line x1="21" y1="12" x2="9" y2="12"/>
+                    </svg>
+                    Выход
+                </button>
+            </form>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+
+    <!-- Плашки уведомлений -->
+    <div th:if="${successMsg != null}"
+         style="background:#dcfce7; color:#15803d; border:1px solid #4ade80; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;"
+         th:text="${successMsg}"></div>
+    <div th:if="${errorMsg != null}"
+         style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;"
+         th:text="${errorMsg}"></div>
+
+    <!-- Панель выбора года и управления проекциями -->
+    <div class="card" style="margin-bottom: 18px;">
+        <div class="card-header" style="border-left: 4px solid #2563eb; color: #1e40af; background: #eff6ff;">
+            Годовой контроль расходов по проекциям относительно ориентиров
+        </div>
+        <div class="card-body" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <form method="get" action="/budget" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0;">
+                <label style="margin: 0; font-weight: 700; color: #334155;">Год планирования:</label>
+                <select name="year" onchange="this.form.submit()" style="width: auto; margin: 0; font-weight: 700;">
+                    <option th:each="y : ${availableYears}"
+                            th:value="${y}"
+                            th:text="${y} + ' г.'"
+                            th:selected="${y == selectedYear}"></option>
+                </select>
+
+                <!-- Кнопка «Подгрузить»: активна только если выбран год меньше текущего -->
+                <button type="submit" name="load" value="true"
+                        th:disabled="${!isPastYear}"
+                        th:class="${isPastYear} ? 'btn btn-blue' : 'btn btn-reset'"
+                        th:style="${!isPastYear} ? 'opacity: 0.45; cursor: not-allowed;' : ''"
+                        title="Подгрузить проекции (#Д), ориентиры (#Г), типы трат (#А) и рассчитать аналитику за выбранный прошлый год">
+                    📥 Подгрузить
+                </button>
+            </form>
+            <!-- Кнопки управления проекциями (доступны только Кассиру) -->
+            <div sec:authorize="hasRole('CASHIER')" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <form method="post" th:action="@{/budget/copy-prev}" style="margin: 0;"
+                      onsubmit="return confirm('Скопировать все проекции и лимиты из прошлого года в выбранный год?');">
+                    <input type="hidden" name="year" th:value="${selectedYear}">
+                    <button type="submit" class="btn btn-reset"
+                            th:disabled="${selectedYear != currentYear}"
+                            th:style="${selectedYear != currentYear} ? 'opacity: 0.45; cursor: not-allowed;' : ''"
+                            th:title="${selectedYear != currentYear} ? 'Копирование доступно только при выбранном текущем годе' : 'Скопировать настройки проекций из прошлого года'">
+                        📋 Скопировать из <span th:text="${selectedYear - 1}">2025</span> г.
+                    </button>
+                </form>
+                <button type="button" class="btn btn-green" onclick="openAddBudgetModal()">+ Добавить проекцию</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Подсказка при выборе прошлого года до нажатия кнопки «Подгрузить» -->
+    <div th:if="${!isDataLoaded}" class="card">
+        <div class="card-body" style="text-align: center; padding: 36px 20px; color: #475569;">
+            <div style="font-size: 36px; margin-bottom: 8px;">🗄</div>
+            <div style="font-size: 16px; font-weight: 600; color: #1e293b; margin-bottom: 6px;">
+                Выбран архивный <span th:text="${selectedYear}">2026</span> год
+            </div>
+            <div style="font-size: 13.5px; max-width: 520px; margin: 0 auto;">
+                Нажмите кнопку <strong>«📥 Подгрузить»</strong> выше, чтобы загрузить проекции, годовые ориентиры и состав категорий этого года и провести аналитику.
+            </div>
+        </div>
+    </div>
+
+    <!-- Сетка карточек контрольных проекций (до 3 в ряд на широком экране) -->
+    <div th:if="${!#lists.isEmpty(groups)}"
+         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px;">
+
+        <div th:each="g : ${groups}" class="card" style="display: flex; flex-direction: column; margin: 0;">
+            <!-- Шапка карточки проекции со светофорной левой полосой -->
+            <div class="card-header"
+                 th:style="'display: flex; justify-content: space-between; align-items: center; gap: 8px; border-left: 4px solid ' +
+                           (${g.statusColor == 'red'} ? '#dc2626; background: #fef2f2; color: #991b1b;' :
+                           (${g.statusColor == 'amber'} ? '#f59e0b; background: #fffbeb; color: #92400e;' :
+                           '#16a34a; background: #f0fdf4; color: #166534;'))">
+                <span style="font-weight: 700; font-size: 15.5px;" th:text="${g.name}">Название проекции</span>
+
+                <div sec:authorize="hasRole('CASHIER')" style="display: flex; gap: 4px; flex-shrink: 0;">
+                    <button type="button" class="btn btn-edit" title="Редактировать проекцию"
+                            th:data-id="${g.id}"
+                            th:data-name="${g.name}"
+                            th:data-limit="${g.limitAmount}"
+                            th:data-cats="${#strings.listJoin(g.categoryIds, ',')}"
+                            onclick="openEditBudgetModal(this)">✎</button>
+                    <form method="post" th:action="@{/budget/delete/{id}(id=${g.id})}" style="margin: 0;"
+                          onsubmit="return confirm('Удалить эту проекцию контроля?');">
+                        <input type="hidden" name="year" th:value="${selectedYear}">
+                        <button type="submit" class="btn btn-del" title="Удалить проекцию">✕</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card-body" style="display: flex; flex-direction: column; flex: 1; gap: 14px;">
+                <!-- Сводка в цифрах: Факт (#В) относительно Ориентира (#Г) -->
+                <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px;">
+                    <div>
+                        <span style="font-size: 12px; color: #64748b;">Потрачено (#В):</span><br>
+                        <strong style="font-size: 18px; color: #0f172a;"
+                                th:text="${#numbers.formatDecimal(g.spentAmount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                    </div>
+                    <div style="text-align: right;">
+                        <span style="font-size: 12px; color: #64748b;">Ориентир 100% (#Г):</span><br>
+                        <strong style="font-size: 15px; color: #475569;"
+                                th:text="${#numbers.formatDecimal(g.limitAmount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                    </div>
+                </div>
+
+                <!-- Светофорная шкала прогресса -->
+                <div>
+                    <div style="height: 16px; background: #e2e8f0; border-radius: 999px; overflow: hidden; position: relative;">
+                        <div th:style="'height: 100%; width: ' + ${g.barWidthPercent} + '%; transition: width 0.4s ease; background: ' +
+                                      (${g.statusColor == 'red'} ? '#dc2626' : (${g.statusColor == 'amber'} ? '#f59e0b' : '#16a34a')) + ';'">
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 13px;">
+                        <span style="font-weight: 700;"
+                              th:style="${g.statusColor == 'red'} ? 'color:#dc2626; font-weight:700;' : (${g.statusColor == 'amber'} ? 'color:#b45309; font-weight:700;' : 'color:#15803d; font-weight:700;')"
+                              th:text="${g.percent} + '% от лимита'">0%</span>
+
+                        <span th:if="${g.remainingAmount.compareTo(T(java.math.BigDecimal).ZERO) >= 0}"
+                              style="color: #15803d; font-weight: 600;">
+                            Остаток: <span th:text="${#numbers.formatDecimal(g.remainingAmount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</span>
+                        </span>
+                        <span th:if="${g.remainingAmount.compareTo(T(java.math.BigDecimal).ZERO) < 0}"
+                              style="color: #dc2626; font-weight: 700; background: #fef2f2; padding: 2px 6px; border-radius: 4px; border: 1px solid #fecaca;">
+                            Перерасход: +<span th:text="${#numbers.formatDecimal(g.remainingAmount.abs(), 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</span>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Кольцевая диаграмма структуры расходов внутри проекции -->
+                <div style="display: flex; align-items: center; gap: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px;">
+                    <div style="width: 110px; height: 110px; flex-shrink: 0;">
+                        <canvas class="budget-doughnut-chart"
+                                th:data-labels="${#strings.listJoin(g.byCategory.keySet(), '||')}"
+                                th:data-values="${#strings.listJoin(g.byCategory.values(), '||')}"></canvas>
+                    </div>
+                    <div style="flex: 1; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px;">
+                        <div style="font-weight: 700; color: #334155; margin-bottom: 2px;">Состав трат (#А):</div>
+                        <div th:each="entry : ${g.byCategory}" style="display: flex; justify-content: space-between; gap: 6px; color: #475569;">
+                            <span th:text="${entry.key}">Категория</span>
+                            <strong style="white-space: nowrap;"
+                                    th:text="${#numbers.formatDecimal(entry.value, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Кнопка просмотра детализации операций -->
+                <button type="button" class="btn btn-reset btn-w100" style="margin-top: auto;"
+                        th:data-group-id="${g.id}"
+                        th:data-group-name="${g.name}"
+                        onclick="openBudgetDetailsModal(this)">
+                    🔍 Операции за год (<span th:text="${#lists.size(g.transactions)}">0</span>)
+                </button>
+
+                <!-- Скрытые строки операций для модального окна -->
+                <div th:id="'budgetTxData-' + ${g.id}" style="display: none;">
+                    <div th:each="tx : ${g.transactions}"
+                         class="b-tx-item"
+                         th:data-date="${#temporals.format(tx.date, 'dd-MM-yyyy')}"
+                         th:data-cat="${tx.expenseCategory != null ? tx.expenseCategory.name : '—'}"
+                         th:data-pm="${tx.paymentMethod != null ? tx.paymentMethod.title : '—'}"
+                         th:data-comment="${tx.comment != null ? tx.comment : ''}"
+                         th:data-amount="${#numbers.formatDecimal(tx.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Модальное окно: Добавление / Редактирование проекции (#Д) -->
+<div id="budgetFormModal" sec:authorize="hasRole('CASHIER')"
+     onclick="if(event.target === this) this.style.display='none'"
+     style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #fff; border-radius: 10px; max-width: 480px; width: 100%; padding: 22px; box-shadow: 0 15px 35px rgba(0,0,0,0.25); max-height: 92vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+            <strong id="budgetModalTitle" style="font-size: 17px; color: #1e293b;">Новая проекция контроля</strong>
+            <button type="button" onclick="document.getElementById('budgetFormModal').style.display='none'"
+                    style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b; line-height: 1;">✕</button>
+        </div>
+
+        <form id="budgetGroupForm" method="post" th:action="@{/budget/add}">
+            <input type="hidden" name="year" th:value="${selectedYear}">
+
+            <div class="form-group">
+                <label>Название проекции</label>
+                <input type="text" id="budgetNameInput" name="name" placeholder="Например: Хозяйственные расходы" required maxlength="150">
+            </div>
+
+            <div class="form-group">
+                <label>Годовой ориентир 100%, ₽</label>
+                <input type="number" id="budgetLimitInput" name="limitAmount" step="0.01" min="0.01" placeholder="Например: 120000.00" required>
+            </div>
+
+            <div class="form-group">
+                <label>Включаемые типы трат:</label>
+                <div style="max-height: 210px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 6px;">
+                    <label th:each="c : ${categories}" style="display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer;">
+                        <input type="checkbox" class="budget-cat-checkbox" name="categoryIds" th:value="${c.id}" style="width: auto; margin: 0;">
+                        <span th:text="${c.name}">Категория</span>
+                    </label>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-green btn-w100">Сохранить проекцию</button>
+        </form>
+    </div>
+</div>
+
+<!-- Модальное окно: Детализация операций по проекции за год -->
+<div id="budgetDetailsModal"
+     onclick="if(event.target === this) this.style.display='none'"
+     style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px;">
+    <div style="background: #fff; border-radius: 10px; max-width: 680px; width: 100%; padding: 22px; box-shadow: 0 15px 35px rgba(0,0,0,0.25); max-height: 90vh; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+            <strong id="budgetDetailsTitle" style="font-size: 16.5px; color: #1e293b;">Операции по проекции</strong>
+            <button type="button" onclick="document.getElementById('budgetDetailsModal').style.display='none'"
+                    style="background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b; line-height: 1;">✕</button>
+        </div>
+        <div style="overflow-y: auto; flex: 1;">
+            <table>
+                <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Тип трат</th>
+                    <th>Счёт</th>
+                    <th>Описание</th>
+                    <th class="text-right">Сумма</th>
+                </tr>
+                </thead>
+                <tbody id="budgetDetailsBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    const CHART_PALETTE = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#8b5cf6', '#06b6d4', '#ec4899', '#64748b'];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof Chart === 'undefined') return;
+        document.querySelectorAll('.budget-doughnut-chart').forEach(canvas => {
+            const labels = (canvas.dataset.labels || '').split('||').filter(Boolean);
+            const rawVals = (canvas.dataset.values || '').split('||').map(v => parseFloat(v) || 0);
+            const total = rawVals.reduce((a, b) => a + b, 0);
+            const chartData = total > 0 ? rawVals : new Array(1).fill(1);
+            const chartBg = total > 0 ? CHART_PALETTE : new Array(1).fill('#e2e8f0');
+
+            new Chart(canvas, {
+                type: 'doughnut',
+                data: {
+                    labels: total > 0 ? labels : ['Расходов пока нет'],
+                    datasets: [{
+                        data: chartData,
+                        backgroundColor: chartBg,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    cutout: '62%',
+                    plugins: { legend: { display: false } }
+                }
+            });
+        });
+    });
+
+    function openAddBudgetModal() {
+        document.getElementById('budgetModalTitle').textContent = 'Новая проекция контроля';
+        document.getElementById('budgetGroupForm').action = '/budget/add';
+        document.getElementById('budgetNameInput').value = '';
+        document.getElementById('budgetLimitInput').value = '';
+        document.querySelectorAll('.budget-cat-checkbox').forEach(cb => cb.checked = false);
+        document.getElementById('budgetFormModal').style.display = 'flex';
+    }
+
+    function openEditBudgetModal(btn) {
+        document.getElementById('budgetModalTitle').textContent = 'Редактировать проекцию';
+        document.getElementById('budgetGroupForm').action = '/budget/edit/' + btn.dataset.id;
+        document.getElementById('budgetNameInput').value = btn.dataset.name || '';
+        document.getElementById('budgetLimitInput').value = btn.dataset.limit || '';
+        const selectedIds = new Set((btn.dataset.cats || '').split(',').filter(Boolean));
+        document.querySelectorAll('.budget-cat-checkbox').forEach(cb => {
+            cb.checked = selectedIds.has(cb.value);
+        });
+        document.getElementById('budgetFormModal').style.display = 'flex';
+    }
+
+    function openBudgetDetailsModal(btn) {
+        const gid = btn.dataset.groupId;
+        document.getElementById('budgetDetailsTitle').textContent = 'Операции: ' + (btn.dataset.groupName || '');
+        const tbody = document.getElementById('budgetDetailsBody');
+        tbody.innerHTML = '';
+
+        const items = document.querySelectorAll('#budgetTxData-' + gid + ' .b-tx-item');
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#888;">За выбранный год операций по этим категориям нет</td></tr>';
+        } else {
+            items.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="white-space:nowrap;">${item.dataset.date}</td>
+                    <td>${item.dataset.cat}</td>
+                    <td style="white-space:nowrap;">${item.dataset.pm}</td>
+                    <td>${item.dataset.comment || '—'}</td>
+                    <td class="text-right" style="font-weight:600; white-space:nowrap;">${item.dataset.amount}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        document.getElementById('budgetDetailsModal').style.display = 'flex';
+    }
+</script>
+
+<script src="/js/pwa-init.js"></script>
+</body>
+</html>

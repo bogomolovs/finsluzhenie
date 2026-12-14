@@ -325,9 +325,11 @@ public class MaintenanceService {
                 "closed_periods",
                 "expense_categories",
                 "income_categories",
-                "transactions"
+                "projects",
+                "transactions",
+                "budget_groups",
+                "budget_group_categories"
         );
-
         try (Connection conn = dataSource.getConnection();
              Statement metaStmt = conn.createStatement()) {
 
