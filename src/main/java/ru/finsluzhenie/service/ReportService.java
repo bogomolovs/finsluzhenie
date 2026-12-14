@@ -236,6 +236,12 @@ public class ReportService {
             }
         }
 
+        // Сортируем отчёты прихода и расхода по убыванию даты (сначала свежие операции)
+        Comparator<Transaction> descByDate = Comparator.comparing(Transaction::getDate).reversed()
+                .thenComparing(Transaction::getId, Comparator.reverseOrder());
+        incomes.sort(descByDate);
+        expenses.sort(descByDate);
+
         return new ReportData(
                 start,
                 end,
@@ -319,6 +325,7 @@ public class ReportService {
                     isCurrent
             ));
         }
+
         return rows;
     }
 

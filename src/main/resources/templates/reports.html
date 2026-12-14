@@ -130,7 +130,7 @@
                style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
                onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
                onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                🎯 Бюджет
+                🎯 План
             </a>
 
             <!-- Кнопка "Выход" (с поддержкой CSRF в Thymeleaf через th:action) -->
@@ -347,49 +347,60 @@
         </div>
 
         <div class="collapsible-body">
-            <table id="incomesTable">
-                <thead>
-                <tr>
-                    <th onclick="sortReportTable('incomesTable', 0, 'date')" style="cursor:pointer; user-select:none;">
-                        Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
-                    </th>
-                    <th onclick="sortReportTable('incomesTable', 1, 'text')" style="cursor:pointer; user-select:none;">
-                        Источник (Счет) <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
-                    </th>
-                    <th class="text-right" onclick="sortReportTable('incomesTable', 2, 'number')" style="cursor:pointer; user-select:none;">
-                        Сумма <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
-                    </th>
-                </tr>
-                </thead>
-                <tbody id="incomeTableBody">
-                <tr th:if="${#lists.isEmpty(incomes)}">
-                    <td colspan="3" style="text-align:center; color:#888;">За выбранный период поступлений нет</td>
-                </tr>
-                <tr th:each="inc : ${incomes}"
-                    th:style="${inc.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
-                    <td th:data-sort-val="${inc.date}" th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
-                    <td th:data-sort-val="${inc.paymentMethod.title}" th:text="${inc.paymentMethod.title}"></td>
-                    <td class="text-right" style="white-space: nowrap;"
-                        th:data-sort-val="${inc.amount}"
-                        th:text="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
-                </tr>
-                </tbody>
-                <tbody th:unless="${#lists.isEmpty(incomes)}">
-                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
-                    <td colspan="2">
-                        <div>Итого приход:</div>
-                        <div style="font-size: 12px; font-weight: 500; color: #475569; margin-top: 3px;">
-                            из которых наличными:
-                            <strong style="color: #15803d;" th:text="${#numbers.formatDecimal(totalIncomeCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>,
-                            на счете:
-                            <strong style="color: #1e40af;" th:text="${#numbers.formatDecimal(totalIncomeNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
-                        </div>
-                    </td>
-                    <td class="text-right" style="white-space: nowrap; vertical-align: top;"
-                        th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
-                </tr>
-                </tbody>
-            </table>
+            <div style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%;">
+                <table id="incomesTable">
+                    <thead>
+                    <tr>
+                        <th onclick="sortReportTable('incomesTable', 0, 'date')" style="cursor:pointer; user-select:none;">
+                            Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">▼</span>
+                        </th>
+                        <th onclick="sortReportTable('incomesTable', 1, 'text')" style="cursor:pointer; user-select:none;">
+                            Источник (Счет) <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th onclick="sortReportTable('incomesTable', 2, 'text')" style="cursor:pointer; user-select:none;">
+                            Тип прихода <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th onclick="sortReportTable('incomesTable', 3, 'text')" style="cursor:pointer; user-select:none;">
+                            Описание <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                        <th class="text-right" onclick="sortReportTable('incomesTable', 4, 'number')" style="cursor:pointer; user-select:none;">
+                            Сумма <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        </th>
+                    </tr>
+                    </thead>
+                    <tbody id="incomeTableBody">
+                    <tr th:if="${#lists.isEmpty(incomes)}">
+                        <td colspan="5" style="text-align:center; color:#888;">За выбранный период поступлений нет</td>
+                    </tr>
+                    <tr th:each="inc : ${incomes}"
+                        th:style="${inc.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
+                        <td style="white-space: nowrap;" th:data-sort-val="${inc.date}" th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
+                        <td style="white-space: nowrap;" th:data-sort-val="${inc.paymentMethod.title}" th:text="${inc.paymentMethod.title}"></td>
+                        <td style="white-space: nowrap;" th:text="${inc.incomeCategory != null ? inc.incomeCategory.name : '—'}"></td>
+                        <td th:text="${inc.comment != null && !inc.comment.isEmpty() ? inc.comment : '—'}"></td>
+                        <td class="text-right" style="font-weight: 600; white-space: nowrap;"
+                            th:data-sort-val="${inc.amount}"
+                            th:text="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    </tr>
+                    </tbody>
+                    <tbody th:unless="${#lists.isEmpty(incomes)}">
+                    <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                        <td colspan="4">
+                            <div>Итого приход:</div>
+                            <div style="font-size: 12px; font-weight: 500; color: #475569; margin-top: 3px;">
+                                из которых наличными:
+                                <strong style="color: #15803d;" th:text="${#numbers.formatDecimal(totalIncomeCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>,
+                                на счете:
+                                <strong style="color: #1e40af;" th:text="${#numbers.formatDecimal(totalIncomeNonCash, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+                            </div>
+                        </td>
+                        <td class="text-right" style="white-space: nowrap; vertical-align: top;"
+                            th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
 
             <!-- Панель переключения страниц (появится автоматически, если записей > 20) -->
             <div id="incomePagination" class="no-print"
@@ -425,7 +436,7 @@
                     <thead>
                     <tr>
                         <th onclick="sortReportTable('expensesTable', 0, 'date')" style="cursor:pointer; user-select:none;">
-                            Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                            Дата <span class="sort-icon" style="color:#94a3b8; font-size:11px;">▼</span>
                         </th>
                         <th onclick="sortReportTable('expensesTable', 1, 'text')" style="cursor:pointer; user-select:none;">
                             Счет <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
@@ -566,7 +577,7 @@
                     <th class="text-right"
                         onclick="sortReportTable('expenseByProjectTable', 1, 'number')"
                         style="cursor: pointer; user-select: none;">
-                        Потрачено за период <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
+                        За всё время. <span class="sort-icon" style="color:#94a3b8; font-size:11px;">⇅</span>
                     </th>
                 </tr>
                 </thead>
@@ -659,6 +670,18 @@
         <div style="padding:12px 18px; background:#f8fafc; border-top:1px solid #e2e8f0; text-align:right;">
             <button type="button" onclick="closeCategoryDetails()" class="btn btn-blue btn-sm">Закрыть</button>
         </div>
+    </div>
+</div>
+<!-- Скрытый справочник операций для 3-го отчёта (по типам трат) -->
+<div id="hiddenExpensesData" style="display:none;">
+    <div th:each="exp : ${detailExpenses}"
+         class="exp-item"
+         th:data-cat="${exp.expenseCategory != null ? exp.expenseCategory.name : 'Без категории'}"
+         th:data-date="${#temporals.format(exp.date, 'dd-MM-yyyy')}"
+         th:data-pm="${exp.paymentMethod != null ? exp.paymentMethod.title : '—'}"
+         th:data-comment="${exp.comment != null ? exp.comment : ''}"
+         th:data-amount="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"
+         th:data-raw="${exp.amount}">
     </div>
 </div>
 
