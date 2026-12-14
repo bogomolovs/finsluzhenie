@@ -15,8 +15,6 @@
 
 ## Основные возможности
 
-## Основные возможности
-
 * **Журнал финансовых операций:** раздельный учёт поступлений и расходов по счетам (Наличные / Безналичные), категоризация приходов и трат, автоматический агрегированный расчёт текущих остатков с начала текущего года на уровне БД и переходящих сальдо на 1-е число каждого месяца.
 * **Бюджет и контроль лимитов (`/budget`, схема БД `v7`):** планирование и годовой контроль расходов по пользовательским проекциям (`budget_groups`, `budget_group_categories`), визуализация исполнения через светофорные шкалы прогресса и кольцевые диаграммы (`Chart.js`), расчёт остатка или перерасхода, архивная подгрузка прошлых лет и копирование настроек с прошлого года.
 * **Проекты (аналитическое субконто для расходов):** ведение справочника проектов (`projects`, схема БД `v6`) с примечаниями, управление справочником через JSON API без перезагрузки страницы, привязка расходов и подотчётных чеков к проектам, проектные бейджи в журнале операций и защита используемых проектов от изменения или удаления.
@@ -41,6 +39,8 @@
 Начиная с **версии 2.0.0**, вся бизнес-логика полностью отделена от веб-слоя и вынесена в независимый **Service Layer**, а фронтенд-ресурсы структурированы по модульным CSS/JS-файлам и переиспользуемым фрагментам Thymeleaf.
 
 ```text
+s
+
 src/main/
 ├── java/ru/finsluzhenie/
 │   ├── config/          # Безопасность (SecurityConfig), защита входа, инициализация (DataInitializer) и аудит-лог
@@ -48,17 +48,18 @@ src/main/
 │   │   ├── MainController           # Главная страница, журнал операций и обслуживание БД
 │   │   ├── AdvanceController        # Учёт и расшифровка подотчётных сумм
 │   │   ├── ReportController         # Отчёты, аналитика, экспорт в Excel и LimeReport
+│   │   ├── BudgetController         # Годовое планирование и контроль бюджетных лимитов (/budget)
 │   │   ├── UserController           # AJAX-управление учётными записями пользователей
 │   │   └── UiPreferencesController  # Сохранение персональной ширины колонок журнала по пользователям и устройствам
-│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService)
-│   ├── model/           # Сущности предметной области (Transaction, ExpenseCategory, IncomeCategory, AppUser, UserRole, SystemSetting)
-│   └── repository/      # Слой доступа к данным и SQL-агрегации (Spring Data JPA)
+│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService, BudgetService)
+│   ├── model/           # Сущности предметной области (Transaction, ExpenseCategory, IncomeCategory, AppUser, UserRole, SystemSetting, Project, BudgetGroup)
+│   └── repository/      # Слой доступа к данным и SQL-агрегации (Spring Data JPA, включая ProjectRepository и BudgetGroupRepository)
 └── resources/
     ├── static/
     │   ├── css/         # Единые стили (main.css) и мобильная адаптация (mobile.css)
-    │   ├── js/          # Модули фронтенда (journal-resizer.js, users-modal.js, index-modals.js, advance-modals.js, reports.js, pwa-init.js)
+    │   ├── js/          # Модули фронтенда (journal-resizer.js, users-modal.js, index-modals.js, advance-modals.js, reports.js, pwa-init.js, projects-modal.js, chart.umd.min.js)
     │   └── sw.js        # Service Worker и манифест PWA (manifest.json, offline.html)
-    └── templates/       # HTML-шаблоны Thymeleaf и общий фрагмент шапки (fragments/head.html)
+    └── templates/       # HTML-шаблоны Thymeleaf и общий фрагмент шапки (index.html, advance.html, reports.html, budget.html, login.html, fragments/head.html)
 ```
 
 ---
