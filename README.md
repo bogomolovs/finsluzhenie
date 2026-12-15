@@ -1,7 +1,7 @@
 # ФинСлужение — Система оперативного финансового учёта
 
-![Version](https://img.shields.io/badge/Version-v2.3.0-blue)
-![DB Schema](https://img.shields.io/badge/DB%20Schema-v7-green)
+![Version](https://img.shields.io/badge/Version-v2.4.0-blue)
+![DB Schema](https://img.shields.io/badge/DB%20Schema-v8-green)
 ![Java](https://img.shields.io/badge/Java-17%20LTS-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57)
@@ -39,15 +39,14 @@
 Начиная с **версии 2.0.0**, вся бизнес-логика полностью отделена от веб-слоя и вынесена в независимый **Service Layer**, а фронтенд-ресурсы структурированы по модульным CSS/JS-файлам и переиспользуемым фрагментам Thymeleaf.
 
 ```text
-s
 
 src/main/
 ├── java/ru/finsluzhenie/
 │   ├── config/          # Безопасность (SecurityConfig), защита входа, инициализация (DataInitializer) и аудит-лог
 │   ├── controller/      # MVC и REST-контроллеры:
-│   │   ├── MainController           # Главная страница, журнал операций и обслуживание БД
+│   │   ├── MainController           # Главная страница, журнал операций, просмотрщик таблиц и обслуживание БД
 │   │   ├── AdvanceController        # Учёт и расшифровка подотчётных сумм
-│   │   ├── ReportController         # Отчёты, аналитика, экспорт в Excel и LimeReport
+│   │   ├── ReportController         # Отчёты, аналитика, поиск по описанию, экспорт в Excel и LimeReport
 │   │   ├── BudgetController         # Годовое планирование и контроль бюджетных лимитов (/budget)
 │   │   ├── UserController           # AJAX-управление учётными записями пользователей
 │   │   └── UiPreferencesController  # Сохранение персональной ширины колонок журнала по пользователям и устройствам
@@ -57,7 +56,7 @@ src/main/
 └── resources/
     ├── static/
     │   ├── css/         # Единые стили (main.css) и мобильная адаптация (mobile.css)
-    │   ├── js/          # Модули фронтенда (journal-resizer.js, users-modal.js, index-modals.js, advance-modals.js, reports.js, pwa-init.js, projects-modal.js, chart.umd.min.js)
+    │   ├── js/          # Модули фронтенда (journal-resizer.js, users-modal.js, index-modals.js, advance-modals.js, categories-modal.js, reports.js, pwa-init.js, projects-modal.js, chart.umd.min.js)
     │   └── sw.js        # Service Worker и манифест PWA (manifest.json, offline.html)
     └── templates/       # HTML-шаблоны Thymeleaf и общий фрагмент шапки (index.html, advance.html, reports.html, budget.html, login.html, fragments/head.html)
 ```
@@ -97,6 +96,14 @@ src/main/
 ---
 
 ## История развития (Changelog)
+
+### v2.4.0 — Новые возможности
+* **Двухуровневый справочник категорий и подкатегорий расходов (`Категория → Подкатегория`)** с каскадным выбором в операциях, подотчётах и проекциях (`/budget`).
+* **Перенос подкатегории в другую родительскую категорию** для операций текущего года с сохранением исторической привязки прошлых лет.
+* **Иерархическая группировка и русская алфавитная сортировка** с автоматическим подсчётом итогов по родительским группам в Блоке 3 отчётов.
+* **Глобальный поиск прихода и расхода по описанию** без ограничения по датам с подсчётом итогов и печатью выборки (Блок 5 отчётов).
+* **Встроенный просмотрщик таблиц БД** (только чтение, с фильтром `WHERE`, форматированием дат и маскировкой хешей паролей) в окне обслуживания.
+
 ### v2.3.0 — Модуль годового планирования и контроля бюджетных лимитов (`/budget`)
 * **Контрольные бюджетные проекции (схема БД `v7`):** добавлены сущности и таблицы `budget_groups` и `budget_group_categories` (`BudgetGroup`, `BudgetGroupRepository`) для настройки годовых контрольных проекций с привязкой набора категорий трат и планового годового ориентира (100%).
 * **Визуализация исполнения и светофорная индикация:** реализован интерфейс `/budget` (`budget.html`, `BudgetService`, `BudgetController`) с прогресс-барами со светофорной индикацией (зелёный до 75%, жёлтый 75–100%, красный при перерасходе > 100%), расчётом остатка или суммы перерасхода и локальными кольцевыми диаграммами структуры расходов (`Chart.js`).
@@ -132,8 +139,8 @@ src/main/
 ---
 
 ## Актуальная версия
-* **Версия ПО:** `v2.3.0`
-* **Схема БД:** `v7` (ожидается `v7`)
+* **Версия ПО:** `v2.4.0`
+* **Схема БД:** `v8` (ожидается `v8`)
 
 ## Лицензия
 © 2026 bogomolovs. Проект распространяется под открытой лицензией **MIT License** — подробности смотрите в файле [LICENSE](LICENSE).

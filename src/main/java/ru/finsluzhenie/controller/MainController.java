@@ -29,6 +29,10 @@ import org.springframework.http.ResponseEntity;
 import ru.finsluzhenie.model.Project;
 import java.util.Map;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.ArrayList;
+
+
 
 /**
  * Главный веб-контроллер приложения «ФинСлужение».
@@ -46,6 +50,7 @@ public class MainController {
     private final PeriodLockService periodLockService;
     private final ServiceTools serviceTools;
     private final UserService userService;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * Конструктор внедрения зависимостей главного веб-контроллера.
@@ -60,12 +65,14 @@ public class MainController {
                           CategoryService categoryService,
                           PeriodLockService periodLockService,
                           ServiceTools serviceTools,
-                          UserService userService) {
+                          UserService userService,
+                          JdbcTemplate jdbcTemplate) {
         this.transactionService = transactionService;
         this.categoryService = categoryService;
         this.periodLockService = periodLockService;
         this.serviceTools = serviceTools;
         this.userService = userService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -174,7 +181,6 @@ public class MainController {
         model.addAttribute("keepFilter", keepFilter);
 
         // Справочники и значения по умолчанию для форм ввода
-        model.addAttribute("categories", categoryService.getActiveExpenseCategories());
         model.addAttribute("incomeCategories", categoryService.getActiveIncomeCategories());
         model.addAttribute("paymentMethods", PaymentMethod.values());
         if (!model.containsAttribute("today")) model.addAttribute("today", currentDate);
@@ -198,6 +204,10 @@ public class MainController {
 
         model.addAttribute("projects", categoryService.getActiveProjects());
         model.addAttribute("usedProjectIds", meta.usedProjectIds());
+
+        model.addAttribute("categories", categoryService.getActiveRootExpenseCategories());
+        model.addAttribute("subCategories", categoryService.getActiveSubCategories());
+
 
         // Список закрытых периодов и набор ID транзакций текущей страницы, попавших в закрытые интервалы
         List<ClosedPeriod> closedPeriods = periodLockService.getAllClosedPeriods();
@@ -245,11 +255,13 @@ public class MainController {
                              @RequestParam BigDecimal amount,
                              @RequestParam LocalDate date,
                              @RequestParam Long categoryId,
+                             @RequestParam(required = false) Long subCategoryId,
                              @RequestParam(required = false) Long projectId,
                              @RequestParam(required = false) String comment,
                              RedirectAttributes ra) {
         try {
-            LocalDate savedDate = transactionService.addExpense(paymentMethod, amount, date, categoryId, comment, projectId);
+            Long effectiveCategoryId = (subCategoryId != null) ? subCategoryId : categoryId;
+            LocalDate savedDate = transactionService.addExpense(paymentMethod, amount, date, effectiveCategoryId, comment, projectId);
             ra.addFlashAttribute("lastPaymentMethod", paymentMethod);
             ra.addFlashAttribute("today", savedDate);
         } catch (IllegalArgumentException e) {
@@ -257,6 +269,7 @@ public class MainController {
         }
         return "redirect:/";
     }
+
 
     /**
      * Сохраняет изменения существующей операции (прихода или расхода) из модального окна редактирования.
@@ -267,6 +280,7 @@ public class MainController {
                                   @RequestParam BigDecimal amount,
                                   @RequestParam LocalDate date,
                                   @RequestParam(required = false) Long categoryId,
+                                  @RequestParam(required = false) Long subCategoryId,
                                   @RequestParam(required = false) String comment,
                                   @RequestParam(defaultValue = "0") int page,
                                   @RequestParam(required = false) LocalDate fromDate,
@@ -275,8 +289,10 @@ public class MainController {
                                   @RequestParam(required = false) Long incomeCategoryId,
                                   @RequestParam(required = false) Long projectId,
                                   RedirectAttributes ra) {
+
         try {
-            transactionService.editTransaction(id, paymentMethod, amount, date, categoryId, incomeCategoryId, projectId, comment);
+            Long effectiveCategoryId = (subCategoryId != null) ? subCategoryId : categoryId;
+            transactionService.editTransaction(id, paymentMethod, amount, date, effectiveCategoryId, incomeCategoryId, projectId, comment);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -496,7 +512,63 @@ public class MainController {
         );
     }
 
+    // ==================== УПРАВЛЕНИЕ КАТЕГОРИЯМИ И ПОДКАТЕГОРИЯМИ (JSON API) ====================
 
+    @PostMapping("/api/categories/add")
+    @ResponseBody
+    public ResponseEntity<?> addCategoryOrSubJson(@RequestParam String name,
+                                                  @RequestParam(required = false) Long parentId) {
+        try {
+            categoryService.addExpenseCategoryOrSub(name, parentId);
+            return ResponseEntity.ok(buildCategoriesJsonResponse("Запись «" + name.trim() + "» добавлена."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/categories/edit/{id}")
+    @ResponseBody
+    public ResponseEntity<?> editCategoryOrSubJson(@PathVariable Long id,
+                                                   @RequestParam String name) {
+        try {
+            categoryService.editExpenseCategory(id, name);
+            return ResponseEntity.ok(buildCategoriesJsonResponse("Название обновлено на «" + name.trim() + "»."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/categories/delete/{id}")
+    @ResponseBody
+    public ResponseEntity<?> deleteCategoryOrSubJson(@PathVariable Long id) {
+        try {
+            categoryService.deleteExpenseCategory(id);
+            return ResponseEntity.ok(buildCategoriesJsonResponse("Запись удалена."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/categories/move/{id}")
+    @ResponseBody
+    public ResponseEntity<?> moveSubCategoryJson(@PathVariable Long id,
+                                                 @RequestParam Long targetParentId) {
+        try {
+            categoryService.moveSubCategoryForCurrentYear(id, targetParentId);
+            return ResponseEntity.ok(buildCategoriesJsonResponse("Подкатегория перенесена для операций текущего года."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private Map<String, Object> buildCategoriesJsonResponse(String message) {
+        return Map.of(
+                "message", message,
+                "categories", categoryService.getActiveRootExpenseCategories(),
+                "subCategories", categoryService.getActiveSubCategories(),
+                "usedIds", transactionService.getJournalMetadata().usedExpenseCategoryIds()
+        );
+    }
 
 
     // ==================== ДЕТАЛИЗАЦИЯ ПОДОТЧЁТОВ ====================
@@ -521,7 +593,8 @@ public class MainController {
         model.addAttribute("isLocked", periodLockService.isDateLocked(details.parent().getDate()));
         model.addAttribute("closedChildIds", closedChildIds);
         model.addAttribute("currentDate", LocalDate.now());
-        model.addAttribute("categories", categoryService.getActiveExpenseCategoriesWithoutAdvance());
+        model.addAttribute("categories", categoryService.getActiveRootExpenseCategoriesWithoutAdvance());
+        model.addAttribute("subCategories", categoryService.getActiveSubCategories());
         model.addAttribute("projects", categoryService.getActiveProjects()); // <-- Добавьте эту строку
         return "advance";
     }
@@ -536,10 +609,13 @@ public class MainController {
                                  @RequestParam Long categoryId,
                                  @RequestParam(required = false) Long projectId,
                                  @RequestParam(required = false) String comment,
-                                 RedirectAttributes ra) {
+                                 RedirectAttributes ra,
+                                 @RequestParam(required = false) Long subCategoryId
+    ) {
         try {
+            Long effectiveCategoryId = (subCategoryId != null) ? subCategoryId : categoryId;
             PaymentMethod paymentMethod = transactionService.getAdvanceDetails(id).parent().getPaymentMethod();
-            transactionService.addAdvanceItem(id, paymentMethod, amount, date, categoryId, comment, projectId);
+            transactionService.addAdvanceItem(id, paymentMethod, amount, date, effectiveCategoryId, comment, projectId);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -556,9 +632,11 @@ public class MainController {
                                   @RequestParam(required = false) Long categoryId,
                                   @RequestParam(required = false) Long projectId,
                                   @RequestParam(required = false) String comment,
-                                  RedirectAttributes ra) {
+                                  RedirectAttributes ra,
+                                  @RequestParam(required = false) Long subCategoryId) {
         try {
-            transactionService.editAdvanceItem(parentId, childId, amount, date, categoryId, projectId, comment);
+            Long effectiveCategoryId = (subCategoryId != null) ? subCategoryId : categoryId;
+            transactionService.editAdvanceItem(parentId, childId, amount, date, effectiveCategoryId, projectId, comment);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -579,6 +657,86 @@ public class MainController {
         }
         return "redirect:/advance/" + parentId;
     }
+
+    // ==================== ПРОСМОТРЩИК ТАБЛИЦ БД (ТОЛЬКО ЧТЕНИЕ, CASHIER) ====================
+
+    @GetMapping("/api/db/tables")
+    @ResponseBody
+    public ResponseEntity<List<String>> getDbTables() {
+        List<String> tables = jdbcTemplate.queryForList(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+                String.class
+        );
+        return ResponseEntity.ok(tables);
+    }
+
+    @GetMapping("/api/db/table/{tableName}")
+    @ResponseBody
+    public ResponseEntity<?> getDbTableData(@PathVariable String tableName,
+                                            @RequestParam(required = false) String where) {
+        List<String> allowedTables = jdbcTemplate.queryForList(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+                String.class
+        );
+        if (!allowedTables.contains(tableName)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Таблица не найдена"));
+        }
+
+        String sql = "SELECT * FROM \"" + tableName + "\"";
+        if (where != null && !where.trim().isEmpty()) {
+            String cleanWhere = where.trim();
+            if (cleanWhere.contains(";") || cleanWhere.contains("--")
+                    || cleanWhere.toUpperCase().matches(".*\\b(DROP|DELETE|UPDATE|INSERT|ALTER|ATTACH|PRAGMA)\\b.*")) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Недопустимое условие фильтрации"));
+            }
+            sql += " WHERE " + cleanWhere;
+        }
+        sql += " LIMIT 250";
+
+        List<Map<String, Object>> rows;
+        try {
+            rows = jdbcTemplate.queryForList(sql);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Ошибка SQL в фильтре: " + e.getMessage()));
+        }
+
+        if ("app_users".equalsIgnoreCase(tableName)) {
+            rows.forEach(r -> {
+                if (r.containsKey("password_hash")) r.put("password_hash", "••••••••");
+                if (r.containsKey("password")) r.put("password", "••••••••");
+            });
+        }
+
+        java.time.format.DateTimeFormatter dateFmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        java.time.ZoneId mskZone = java.time.ZoneId.of("Europe/Moscow");
+        rows.forEach(r -> {
+            r.forEach((col, val) -> {
+                if (val instanceof Number num && col.toLowerCase().contains("date")) {
+                    long millis = num.longValue();
+                    if (millis > 1_000_000_000_000L) {
+                        java.time.LocalDate d = java.time.Instant.ofEpochMilli(millis).atZone(mskZone).toLocalDate();
+                        r.put(col, d.format(dateFmt));
+                    }
+                }
+            });
+        });
+
+        List<String> columns = new ArrayList<>();
+        if (!rows.isEmpty()) {
+            columns.addAll(rows.get(0).keySet());
+        } else {
+            jdbcTemplate.query("PRAGMA table_info(\"" + tableName + "\")", rs -> {
+                columns.add(rs.getString("name"));
+            });
+        }
+
+        return ResponseEntity.ok(Map.of(
+                "table", tableName,
+                "columns", columns,
+                "rows", rows
+        ));
+    }
+
 
     /**
      * Собирает URL редиректа на главную страницу с сохранением номера страницы и параметров фильтрации.

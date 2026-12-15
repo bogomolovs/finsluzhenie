@@ -65,6 +65,15 @@ public class Transaction {
     @JoinColumn(name = "project_id")
     private Project project;
 
+    @Transient
+    public String getExpenseCategoryDisplayName() {
+        if (this.expenseCategory == null) {
+            return "—";
+        }
+        return this.expenseCategory.getFullTitle();
+    }
+
+
 
     public Transaction() {}
 

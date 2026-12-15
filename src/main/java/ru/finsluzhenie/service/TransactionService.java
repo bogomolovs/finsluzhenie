@@ -203,7 +203,14 @@ public class TransactionService {
             }
         }
 
-        Set<Long> usedExpenseCategoryIds = transactionRepo.findAllUsedExpenseCategoryIds();
+        // Защищаем от удаления родительские категории (1-й уровень), если в операциях используются их подкатегории
+        Set<Long> usedExpenseCategoryIds = new HashSet<>(transactionRepo.findAllUsedExpenseCategoryIds());
+        for (ExpenseCategory sub : expenseCategoryRepo.findByParentIsNotNullAndActiveTrueOrderByNameAsc()) {
+            if (usedExpenseCategoryIds.contains(sub.getId()) && sub.getParent() != null) {
+                usedExpenseCategoryIds.add(sub.getParent().getId());
+            }
+        }
+
         Set<Long> usedIncomeCategoryIds = transactionRepo.findAllUsedIncomeCategoryIds();
         Set<Long> usedProjectIds = transactionRepo.findUsedProjectIds();
 
@@ -274,6 +281,7 @@ public class TransactionService {
     @Transactional
     public LocalDate addExpense(PaymentMethod paymentMethod, BigDecimal amount, LocalDate date,
                                 Long categoryId, String comment, Long projectId) {
+
         LocalDate effectiveDate = (date != null) ? date : LocalDate.now();
         periodLockService.validateDateAllowed(effectiveDate);
 
@@ -336,7 +344,7 @@ public class TransactionService {
     @Transactional
     public void editTransaction(Long id, PaymentMethod paymentMethod, BigDecimal amount, LocalDate date,
                                 Long categoryId, Long incomeCategoryId, Long projectId, String comment) {
-        if (date != null && date.isAfter(LocalDate.now())) {
+                if (date != null && date.isAfter(LocalDate.now())) {
             serviceTools.log("Ошибка редактирования операции ID=" + id + ": указана дата в будущем (" + date + ")");
             throw new IllegalArgumentException("Нельзя указывать дату в будущем!");
         }

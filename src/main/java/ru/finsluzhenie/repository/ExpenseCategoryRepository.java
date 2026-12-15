@@ -2,17 +2,28 @@ package ru.finsluzhenie.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import ru.finsluzhenie.model.ExpenseCategory;
-import java.util.List;
 
-/**
- * Репозиторий доступа к данным справочника категорий расходов (expense_categories).
- * Использует механизм Spring Data JPA для автоматической генерации SQL-запросов по именам методов.
- */
+import java.util.List;
+import java.util.Optional;
+
 public interface ExpenseCategoryRepository extends JpaRepository<ExpenseCategory, Long> {
 
-    // Возвращает список всех активных типов трат, отсортированный по алфавиту
     List<ExpenseCategory> findByActiveTrueOrderByNameAsc();
 
-    // Проверяет существование категории с таким названием без учёта регистра (защита от дубликатов)
-    boolean existsByNameIgnoreCase(String name);
+    // Только категории 1-го уровня (без родителя)
+    List<ExpenseCategory> findByParentIsNullAndActiveTrueOrderByNameAsc();
+
+    // Активные подкатегории конкретной категории
+    List<ExpenseCategory> findByParentIdAndActiveTrueOrderByNameAsc(Long parentId);
+
+    // Все активные подкатегории
+    List<ExpenseCategory> findByParentIsNotNullAndActiveTrueOrderByNameAsc();
+
+    // Поиск категории 1-го уровня по имени
+    Optional<ExpenseCategory> findByParentIsNullAndNameIgnoreCase(String name);
+
+    // Поиск подкатегории по имени внутри конкретной родительской категории
+    Optional<ExpenseCategory> findByParentIdAndNameIgnoreCase(Long parentId, String name);
+
+    Optional<ExpenseCategory> findByNameIgnoreCase(String name);
 }

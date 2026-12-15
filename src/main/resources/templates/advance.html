@@ -133,9 +133,18 @@
             <div class="card-body">
                 <form th:action="@{/advance/{id}/add(id=${parent.id})}" method="post">
                     <label>Тип трат</label>
-                    <select name="categoryId" required>
+                    <select id="advCat" name="categoryId" required onchange="filterAdvSubCats('advSubCat', this.value, '')">
                         <option value="" disabled selected>— Выберите тип трат —</option>
                         <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}"></option>
+                    </select>
+
+                    <label>Подкатегория (необязательно)</label>
+                    <select id="advSubCat" name="subCategoryId">
+                        <option value="">— Без подкатегории —</option>
+                        <option th:each="sub : ${subCategories}"
+                                th:value="${sub.id}"
+                                th:data-parent-id="${sub.parentId}"
+                                th:text="${sub.name}"></option>
                     </select>
 
                     <label>Сумма (₽)</label>
@@ -194,7 +203,7 @@
                     </tr>
                     <tr th:each="ch : ${children}">
                         <td style="white-space:nowrap;" th:text="${#temporals.format(ch.date, 'dd-MM-yyyy')}"></td>
-                        <td th:text="${ch.expenseCategory != null ? ch.expenseCategory.name : '—'}"></td>
+                        <td th:text="${ch.expenseCategoryDisplayName}">—</td>
                         <td style="color:#475569;">
                             <span th:if="${ch.project != null}"
                                   th:text="'📁 ' + ${ch.project.name}"
@@ -216,7 +225,8 @@
                                         th:data-id="${ch.id}"
                                         th:data-amount="${ch.amount}"
                                         th:data-date="${ch.date}"
-                                        th:data-cat="${ch.expenseCategory != null ? ch.expenseCategory.id : ''}"
+                                        th:data-cat="${ch.expenseCategory != null ? (ch.expenseCategory.parentId != null ? ch.expenseCategory.parentId : ch.expenseCategory.id) : ''}"
+                                        th:data-subcat="${ch.expenseCategory != null && ch.expenseCategory.parentId != null ? ch.expenseCategory.id : ''}"
                                         th:data-project="${ch.project != null ? ch.project.id : ''}"
                                         th:data-comment="${ch.comment != null ? ch.comment : ''}"
                                         onclick="openAdvanceEditModal(this)">✎</button>
@@ -267,10 +277,22 @@
             <label>Описание (за что / чек)</label>
             <input id="advEditComment" type="text" name="comment">
 
-            <label>Тип трат</label>
-            <select id="advEditCat" name="categoryId" required>
-                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}"></option>
-            </select>
+            <div class="form-group">
+                <label>Тип трат (категория)</label>
+                <select id="advEditCat" name="categoryId" onchange="filterAdvSubCats('advEditSubCat', this.value, '')">
+                    <option th:each="cat : ${categories}" th:value="${cat.id}" th:text="${cat.name}"></option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Подкатегория</label>
+                <select id="advEditSubCat" name="subCategoryId">
+                    <option value="">— Без подкатегории —</option>
+                    <option th:each="sub : ${subCategories}"
+                            th:value="${sub.id}"
+                            th:data-parent-id="${sub.parentId}"
+                            th:text="${sub.name}"></option>
+                </select>
+            </div>
 
             <label>Проект (субконто)</label>
             <select id="advEditProject" name="projectId" style="margin-bottom: 16px;">

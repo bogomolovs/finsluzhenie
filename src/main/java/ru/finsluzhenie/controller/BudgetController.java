@@ -14,6 +14,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import ru.finsluzhenie.model.ExpenseCategory;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 /**
  * Веб-контроллер модуля планирования и контроля годовых бюджетных лимитов (/budget).
  * <p>
@@ -64,7 +71,7 @@ public class BudgetController {
         model.addAttribute("isPastYear", isPastYear);
         model.addAttribute("isDataLoaded", isDataLoaded);
         model.addAttribute("groups", isDataLoaded ? budgetService.getYearBudgetCards(selectedYear) : Collections.emptyList());
-        model.addAttribute("categories", categoryService.getActiveExpenseCategoriesWithoutAdvance());
+        model.addAttribute("hierarchicalCategories", buildHierarchicalCategories());
         return "budget";
     }
 
@@ -148,4 +155,37 @@ public class BudgetController {
         }
         return "redirect:/budget?year=" + year;
     }
+    public record BudgetCategoryOption(
+            Long id,
+            Long parentId,
+            String name,
+            boolean isSubCategory,
+            boolean hasChildren
+    ) {}
+
+    private List<BudgetCategoryOption> buildHierarchicalCategories() {
+        Collator ruCollator = Collator.getInstance(Locale.forLanguageTag("ru-RU"));
+        ruCollator.setStrength(Collator.PRIMARY);
+
+        List<ExpenseCategory> roots = new ArrayList<>(categoryService.getActiveRootExpenseCategoriesWithoutAdvance());
+        roots.sort((a, b) -> ruCollator.compare(a.getName(), b.getName()));
+
+        Map<Long, List<ExpenseCategory>> subsByParent = categoryService.getActiveSubCategories().stream()
+                .filter(s -> s.getParentId() != null)
+                .collect(Collectors.groupingBy(ExpenseCategory::getParentId));
+
+        List<BudgetCategoryOption> result = new ArrayList<>();
+        for (ExpenseCategory root : roots) {
+            List<ExpenseCategory> subs = subsByParent.getOrDefault(root.getId(), Collections.emptyList());
+            subs.sort((a, b) -> ruCollator.compare(a.getName(), b.getName()));
+
+            boolean hasSubs = !subs.isEmpty();
+            result.add(new BudgetCategoryOption(root.getId(), null, root.getName(), false, hasSubs));
+            for (ExpenseCategory sub : subs) {
+                result.add(new BudgetCategoryOption(sub.getId(), root.getId(), sub.getName(), true, false));
+            }
+        }
+        return result;
+    }
+
 }

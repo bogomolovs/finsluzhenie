@@ -20,6 +20,10 @@ import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.springframework.transaction.annotation.Transactional;
+
+
+
 /**
  * Сервис аналитики, формирования управленческих отчётов и экспорта данных.
  * Отвечает за:
@@ -45,6 +49,7 @@ public class ReportService {
             BigDecimal totalExpense,
             BigDecimal totalProjectExpense,
             Map<String, BigDecimal> expenseByCategory,
+            List<CategoryReportRow> hierarchicalExpenseByCategory,
             Map<String, BigDecimal> expenseByProject
     ) {}
 
@@ -78,6 +83,16 @@ public class ReportService {
             BigDecimal diff
     ) {}
 
+    // Строка иерархического отчёта расходов по типам трат (с группировкой по родителю и сортировкой по алфавиту)
+    public record CategoryReportRow(
+            String displayName,    // Название для вывода ("Церковные" или "Праздники")
+            String filterKey,      // Ключ фильтрации для модального окна ("Церковные" или "Церковные → Праздники")
+            BigDecimal amount,     // Сумма (для родителя — итог по всей группе)
+            boolean isSubCategory, // true для подкатегории, false для 1-го уровня
+            boolean hasChildren    // true, если у категории есть подкатегории
+    ) {}
+
+
     // Контейнер для отдачи сгенерированного файла (имя + содержимое)
     public record ExportFile(String filename, byte[] content) {}
 
@@ -94,6 +109,15 @@ public class ReportService {
      */
     public List<ExpenseCategory> getAllCategories() {
         return categoryRepo.findAll();
+    }
+
+    /**
+     * Возвращает активные родительские категории расходов (1-й уровень), кроме служебной «Подотчет».
+     */
+    public List<ExpenseCategory> getActiveRootExpenseCategoriesWithoutAdvance() {
+        return categoryRepo.findByParentIsNullAndActiveTrueOrderByNameAsc().stream()
+                .filter(c -> c != null && !"Подотчет".equalsIgnoreCase(c.getName().trim()))
+                .toList();
     }
 
     /**
@@ -148,14 +172,14 @@ public class ReportService {
                     totalIncomeNonCash = totalIncomeNonCash.add(t.getAmount());
                 }
             } else {
-                String catName = (t.getExpenseCategory() != null) ? t.getExpenseCategory().getName() : "Без категории";
+                String catName = (t.getExpenseCategory() != null) ? t.getExpenseCategoryDisplayName() : "Без категории";
                 // Проверяем, является ли операция первичной выдачей средств в подотчёт («шапкой» подотчёта)
                 boolean isAdvanceParent = (t.getParentTransaction() == null)
                         && "Подотчет".equalsIgnoreCase(catName.trim());
 
                 if (t.getParentTransaction() == null) {
                     // В общий список расходов (Блок 2) попадают все кассовые/безналичные списания верхнего уровня
-                    if (categoryId == null || (t.getExpenseCategory() != null && t.getExpenseCategory().getId().equals(categoryId))) {
+                    if (matchesCategory(t, categoryId)) {
                         expenses.add(t);
                         totalExpense = totalExpense.add(t.getAmount());
                     }
@@ -170,7 +194,7 @@ public class ReportService {
 
                 // В детальную группировку по типам трат (Блок 3) попадают прямые расходы и расшифрованные чеки
                 if (!isAdvanceParent) {
-                    if (categoryId == null || (t.getExpenseCategory() != null && t.getExpenseCategory().getId().equals(categoryId))) {
+                    if (matchesCategory(t, categoryId)) {
                         detailExpenses.add(t);
                         expenseByCategory.put(catName, expenseByCategory.getOrDefault(catName, BigDecimal.ZERO).add(t.getAmount()));
                     }
@@ -208,24 +232,20 @@ public class ReportService {
         }
 
         // ==================== РАСЧЁТ БЛОКА 4: РАСХОДЫ ПО ПРОЕКТАМ ЗА ВСЁ ВРЕМЯ ====================
-        // Считаем без ограничения по датам (start/end), исключая операции без проекта и остатки подотчётов
         Map<String, BigDecimal> expenseByProject = new LinkedHashMap<>();
         List<Transaction> projectDetailExpenses = new ArrayList<>();
         BigDecimal totalProjectExpense = BigDecimal.ZERO;
 
-        // Загружаем все операции из базы и сортируем от свежих к более ранним для окна детализации
         List<Transaction> allTransactions = transactionRepo.findAll();
         allTransactions.sort(Comparator.comparing(Transaction::getDate).reversed()
                 .thenComparing(Transaction::getId, Comparator.reverseOrder()));
 
         for (Transaction t : allTransactions) {
-            // Учитываем только расходные операции (прямые или чеки подотчёта), привязанные к проекту
             if (!t.isIncome() && t.getProject() != null) {
-                // Сохраняем поддержку фильтров счёта и категории, если пользователь выбрал их в шапке
                 if (paymentMethod != null && t.getPaymentMethod() != paymentMethod) {
                     continue;
                 }
-                if (categoryId != null && (t.getExpenseCategory() == null || !t.getExpenseCategory().getId().equals(categoryId))) {
+                if (!matchesCategory(t, categoryId)) {
                     continue;
                 }
 
@@ -242,6 +262,52 @@ public class ReportService {
         incomes.sort(descByDate);
         expenses.sort(descByDate);
 
+        // ==================== ИЕРАРХИЧЕСКАЯ ГРУППИРОВКА И СОРТИРОВКА ПО АЛФАВИТУ ДЛЯ БЛОКА 3 ====================
+        // Для буквы ё - new TreeMap<>(ruCollator);
+        java.text.Collator ruCollator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru-RU"));
+        ruCollator.setStrength(java.text.Collator.PRIMARY);
+
+        Map<String, BigDecimal> rootTotals = new TreeMap<>(ruCollator);
+        Map<String, Map<String, BigDecimal>> childrenByRoot = new TreeMap<>(ruCollator);
+
+        BigDecimal unclosedAdvanceTotal = expenseByCategory.get("Подотчет (остаток на руках)");
+
+        for (Map.Entry<String, BigDecimal> entry : expenseByCategory.entrySet()) {
+            String key = entry.getKey();
+            BigDecimal val = entry.getValue();
+            if ("Подотчет (остаток на руках)".equals(key)) continue;
+
+            if (key.contains(" → ")) {
+                String[] parts = key.split(" → ", 2);
+                String rootName = parts[0].trim();
+                String subName = parts[1].trim();
+                rootTotals.put(rootName, rootTotals.getOrDefault(rootName, BigDecimal.ZERO).add(val));
+                childrenByRoot.computeIfAbsent(rootName, k -> new TreeMap<>(ruCollator))
+                        .put(subName, val);
+            } else {
+                rootTotals.put(key, rootTotals.getOrDefault(key, BigDecimal.ZERO).add(val));
+            }
+        }
+
+        List<CategoryReportRow> hierarchicalRows = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> rootEntry : rootTotals.entrySet()) {
+            String rootName = rootEntry.getKey();
+            BigDecimal rootSum = rootEntry.getValue();
+            Map<String, BigDecimal> subs = childrenByRoot.get(rootName);
+            boolean hasSubs = (subs != null && !subs.isEmpty());
+
+            hierarchicalRows.add(new CategoryReportRow(rootName, rootName, rootSum, false, hasSubs));
+            if (hasSubs) {
+                for (Map.Entry<String, BigDecimal> subEntry : subs.entrySet()) {
+                    String fullKey = rootName + " → " + subEntry.getKey();
+                    hierarchicalRows.add(new CategoryReportRow(subEntry.getKey(), fullKey, subEntry.getValue(), true, false));
+                }
+            }
+        }
+
+        if (unclosedAdvanceTotal != null && unclosedAdvanceTotal.compareTo(BigDecimal.ZERO) > 0) {
+            hierarchicalRows.add(new CategoryReportRow("Подотчет (остаток на руках)", "Подотчет (остаток на руках)", unclosedAdvanceTotal, false, false));
+        }
         return new ReportData(
                 start,
                 end,
@@ -255,9 +321,29 @@ public class ReportService {
                 totalExpense,
                 totalProjectExpense,
                 expenseByCategory,
+                hierarchicalRows,
                 expenseByProject
         );
     }
+
+    /**
+     * Проверяет соответствие операции выбранной категории в фильтре отчёта.
+     * Если выбрана родительская категория (1-й уровень), учитывает также все её подкатегории.
+     */
+    private boolean matchesCategory(Transaction t, Long categoryId) {
+        if (categoryId == null) {
+            return true;
+        }
+        if (t.getExpenseCategory() == null) {
+            return false;
+        }
+        if (t.getExpenseCategory().getId().equals(categoryId)) {
+            return true;
+        }
+        return t.getExpenseCategory().getParentId() != null
+                && t.getExpenseCategory().getParentId().equals(categoryId);
+    }
+
 
     /**
      * Определяет диапазон лет в базе и формирует таблицу остатков на 1-е число каждого месяца для выбранного года.
@@ -390,7 +476,7 @@ public class ReportService {
                 hRow.getCell(0).setCellStyle(boldStyle);
 
                 Row head = sheet.createRow(rowIdx++);
-                String[] incCols = {"Дата", "Источник (Счет)", "Сумма"};
+                String[] incCols = {"Дата", "Источник (Счет)", "Тип прихода", "Описание", "Сумма"};
                 for (int i = 0; i < incCols.length; i++) {
                     Cell c = head.createCell(i);
                     c.setCellValue(incCols[i]);
@@ -401,16 +487,19 @@ public class ReportService {
                     Row r = sheet.createRow(rowIdx++);
                     r.createCell(0).setCellValue(inc.getDate().format(fmt));
                     r.createCell(1).setCellValue(inc.getPaymentMethod().getTitle());
-                    r.createCell(2).setCellValue(inc.getAmount().doubleValue());
+                    r.createCell(2).setCellValue(inc.getIncomeCategory() != null ? inc.getIncomeCategory().getName() : "—");
+                    r.createCell(3).setCellValue(inc.getComment() != null ? inc.getComment() : "");
+                    r.createCell(4).setCellValue(inc.getAmount().doubleValue());
                 }
 
                 Row totInc = sheet.createRow(rowIdx++);
                 totInc.createCell(0).setCellValue("Итого приход:");
                 totInc.getCell(0).setCellStyle(boldStyle);
-                totInc.createCell(2).setCellValue(data.totalIncome().doubleValue());
-                totInc.getCell(2).setCellStyle(boldStyle);
+                totInc.createCell(4).setCellValue(data.totalIncome().doubleValue());
+                totInc.getCell(4).setCellStyle(boldStyle);
                 rowIdx++;
             }
+
             // Секция 2 и 3: Итоги по статьям и детальный реестр расходов
             if ("ALL".equals(section) || "EXPENSE".equals(section)) {
                 Row hCat = sheet.createRow(rowIdx++);
@@ -423,10 +512,15 @@ public class ReportService {
                 catHead.createCell(1).setCellValue("Потрачено");
                 catHead.getCell(1).setCellStyle(boldStyle);
 
-                for (Map.Entry<String, BigDecimal> entry : data.expenseByCategory().entrySet()) {
+                for (CategoryReportRow row : data.hierarchicalExpenseByCategory()) {
                     Row r = sheet.createRow(rowIdx++);
-                    r.createCell(0).setCellValue(entry.getKey());
-                    r.createCell(1).setCellValue(entry.getValue().doubleValue());
+                    String label = row.isSubCategory() ? "    ↳ " + row.displayName() : row.displayName();
+                    r.createCell(0).setCellValue(label);
+                    r.createCell(1).setCellValue(row.amount().doubleValue());
+                    if (row.hasChildren()) {
+                        r.getCell(0).setCellStyle(boldStyle);
+                        r.getCell(1).setCellStyle(boldStyle);
+                    }
                 }
                 rowIdx++;
 
@@ -446,16 +540,18 @@ public class ReportService {
                     Row r = sheet.createRow(rowIdx++);
                     r.createCell(0).setCellValue(exp.getDate().format(fmt));
                     r.createCell(1).setCellValue(exp.getPaymentMethod().getTitle());
-                    r.createCell(2).setCellValue(exp.getExpenseCategory() != null ? exp.getExpenseCategory().getName() : "—");
+                    r.createCell(2).setCellValue(exp.getExpenseCategoryDisplayName());
                     r.createCell(3).setCellValue(exp.getComment() != null ? exp.getComment() : "");
                     r.createCell(4).setCellValue(exp.getAmount().doubleValue());
                 }
+
                 Row totExp = sheet.createRow(rowIdx++);
                 totExp.createCell(0).setCellValue("Итого расход:");
                 totExp.getCell(0).setCellStyle(boldStyle);
                 totExp.createCell(4).setCellValue(data.totalExpense().doubleValue());
                 totExp.getCell(4).setCellStyle(boldStyle);
             }
+
             for (int i = 0; i < 5; i++) {
                 sheet.autoSizeColumn(i);
             }
@@ -493,7 +589,7 @@ public class ReportService {
 
         xml.append("  <expenses>\n");
         for (Transaction t : data.expenses()) {
-            String catName = (t.getExpenseCategory() != null) ? t.getExpenseCategory().getName() : "—";
+            String catName = (t.getExpenseCategory() != null) ? t.getExpenseCategoryDisplayName() : "—";
             String comment = (t.getComment() != null && !t.getComment().isEmpty()) ? t.getComment() : "";
             xml.append("    <row>\n");
             xml.append("      <doc_date>").append(t.getDate().format(fmt)).append("</doc_date>\n");
@@ -557,4 +653,52 @@ public class ReportService {
                 .replace("\"", "&quot;")
                 .replace("'", "&apos;");
     }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> searchTransactionsByDescription(String query, String type) {
+        Locale ruLocale = Locale.forLanguageTag("ru-RU");
+        String q = (query == null) ? "" : query.trim().toLowerCase(ruLocale);
+        if (q.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd-MM-yyyy");
+        List<Transaction> all = transactionRepo.findAll();
+        all.sort(Comparator.comparing(Transaction::getDate).reversed()
+                .thenComparing(Transaction::getId, Comparator.reverseOrder()));
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Transaction tx : all) {
+            if (tx.getComment() == null || !tx.getComment().toLowerCase(ruLocale).contains(q)) {
+                continue;
+            }
+            boolean isIncome = tx.isIncome();
+            if ("INCOME".equalsIgnoreCase(type) && !isIncome) continue;
+            if ("EXPENSE".equalsIgnoreCase(type) && isIncome) continue;
+
+            // Пропускаем родительскую запись «Подотчет», если у неё нет родителя (чтобы не дублировать чеки)
+            if (!isIncome && tx.getExpenseCategory() != null
+                    && "Подотчет".equalsIgnoreCase(tx.getExpenseCategory().getName().trim())
+                    && tx.getParentTransaction() == null) {
+                continue;
+            }
+
+            String categoryName = isIncome
+                    ? (tx.getIncomeCategory() != null ? tx.getIncomeCategory().getName() : "—")
+                    : (tx.getExpenseCategory() != null ? tx.getExpenseCategoryDisplayName() : "Без категории");
+
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("date", tx.getDate().format(fmt));
+            row.put("type", isIncome ? "INCOME" : "EXPENSE");
+            row.put("typeTitle", isIncome ? "Приход" : "Расход");
+            row.put("paymentMethod", tx.getPaymentMethod() != null ? tx.getPaymentMethod().getTitle() : "—");
+            row.put("isNonCash", tx.getPaymentMethod() == PaymentMethod.NON_CASH);
+            row.put("category", categoryName);
+            row.put("comment", tx.getComment());
+            row.put("amount", tx.getAmount());
+            result.add(row);
+        }
+        return result;
+    }
+
 }

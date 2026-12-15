@@ -7,11 +7,14 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import ru.finsluzhenie.model.PaymentMethod;
 import ru.finsluzhenie.service.ReportService;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Веб-контроллер аналитики, управленческих отчётов и экспорта документов.
@@ -62,10 +65,13 @@ public class ReportController {
         model.addAttribute("totalExpense", data.totalExpense());
         model.addAttribute("netPeriod", data.totalIncome().subtract(data.totalExpense()));
         model.addAttribute("expenseByCategory", data.expenseByCategory());
+        model.addAttribute("hierarchicalExpenseByCategory", data.hierarchicalExpenseByCategory());
         model.addAttribute("expenseByProject", data.expenseByProject());
 
 
-        model.addAttribute("categories", reportService.getAllCategories());
+
+        model.addAttribute("categories", reportService.getActiveRootExpenseCategoriesWithoutAdvance());
+
         model.addAttribute("paymentMethods", PaymentMethod.values());
         model.addAttribute("printDate", LocalDate.now());
 
@@ -131,4 +137,15 @@ public class ReportController {
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(bytes);
     }
+    /**
+     * Глобальный поиск операций (прихода и расхода) по описанию без ограничения по датам.
+     */
+    @GetMapping("/api/reports/search-by-description")
+    @ResponseBody
+    public ResponseEntity<List<Map<String, Object>>> searchByDescription(
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(defaultValue = "EXPENSE") String type) {
+        return ResponseEntity.ok(reportService.searchTransactionsByDescription(query, type));
+    }
+
 }

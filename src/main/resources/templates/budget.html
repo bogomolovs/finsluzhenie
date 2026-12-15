@@ -214,7 +214,7 @@
                     <div th:each="tx : ${g.transactions}"
                          class="b-tx-item"
                          th:data-date="${#temporals.format(tx.date, 'dd-MM-yyyy')}"
-                         th:data-cat="${tx.expenseCategory != null ? tx.expenseCategory.name : '—'}"
+                         th:data-cat="${tx.expenseCategory != null ? tx.expenseCategoryDisplayName : '—'}"
                          th:data-pm="${tx.paymentMethod != null ? tx.paymentMethod.title : '—'}"
                          th:data-comment="${tx.comment != null ? tx.comment : ''}"
                          th:data-amount="${#numbers.formatDecimal(tx.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">
@@ -251,9 +251,17 @@
 
             <div class="form-group">
                 <label>Включаемые типы трат:</label>
-                <div style="max-height: 210px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 6px;">
-                    <label th:each="c : ${categories}" style="display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer;">
-                        <input type="checkbox" class="budget-cat-checkbox" name="categoryIds" th:value="${c.id}" style="width: auto; margin: 0;">
+                <div style="max-height: 240px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 5px;">
+                    <label th:each="c : ${hierarchicalCategories}"
+                           th:style="'display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer;' + (${c.isSubCategory} ? 'padding-left: 22px; color: #475569; font-weight: 500;' : (${c.hasChildren} ? 'font-weight: 700; color: #1e293b;' : 'font-weight: 500; color: #1e293b;'))">
+                        <input type="checkbox"
+                               class="budget-cat-checkbox"
+                               name="categoryIds"
+                               th:value="${c.id}"
+                               th:data-parent-id="${c.parentId != null ? c.parentId : ''}"
+                               onchange="onBudgetCatCheckboxChange(this)"
+                               style="width: auto; margin: 0;">
+                        <span th:if="${c.isSubCategory}" style="color: #94a3b8;">↳</span>
                         <span th:text="${c.name}">Категория</span>
                     </label>
                 </div>
@@ -368,6 +376,27 @@
         }
         document.getElementById('budgetDetailsModal').style.display = 'flex';
     }
+
+    function onBudgetCatCheckboxChange(cb) {
+        const myId = cb.value;
+        const myParentId = cb.dataset.parentId;
+
+        // 1. Если кликнули по родительской категории — синхронизируем все её подкатегории
+        const children = document.querySelectorAll('.budget-cat-checkbox[data-parent-id="' + myId + '"]');
+        if (children.length > 0) {
+            children.forEach(child => child.checked = cb.checked);
+        }
+
+        // 2. Если кликнули по подкатегории — обновляем состояние родительского чекбокса
+        if (myParentId) {
+            const parentCb = document.querySelector('.budget-cat-checkbox[value="' + myParentId + '"]');
+            const siblings = Array.from(document.querySelectorAll('.budget-cat-checkbox[data-parent-id="' + myParentId + '"]'));
+            if (parentCb && siblings.length > 0) {
+                parentCb.checked = siblings.every(s => s.checked);
+            }
+        }
+    }
+
 </script>
 
 <script src="/js/pwa-init.js"></script>

@@ -14,6 +14,9 @@ import ru.finsluzhenie.model.Project;
 import java.util.List;
 import java.util.Optional;
 
+import java.time.LocalDate;
+import java.util.Collections;
+
 /**
  * Сервис управления справочниками категорий расходов (типов трат) и приходов (типов поступлений).
  * <p>
@@ -91,13 +94,7 @@ public class CategoryService {
      */
     @Transactional
     public void addExpenseCategory(String name) {
-        String cleanName = name != null ? name.trim() : "";
-        if (cleanName.isEmpty() || expenseCategoryRepo.existsByNameIgnoreCase(cleanName)) {
-            serviceTools.log("Ошибка добавления типа трат: пустое название или дубликат «" + cleanName + "»");
-            throw new IllegalArgumentException("Такой тип трат уже существует или название пустое.");
-        }
-        ExpenseCategory saved = expenseCategoryRepo.save(new ExpenseCategory(cleanName));
-        serviceTools.log("Добавлен тип трат ID=" + saved.getId() + ": «" + cleanName + "»");
+        addExpenseCategoryOrSub(name, null);
     }
 
     /**
@@ -150,6 +147,144 @@ public class CategoryService {
         expenseCategoryRepo.delete(cat);
         serviceTools.log("Удален тип трат ID=" + id + ": «" + cat.getName() + "»");
     }
+
+    /**
+     * Возвращает только активные родительские категории (1-й уровень), кроме служебной «Подотчет».
+     */
+    @Transactional(readOnly = true)
+    public List<ExpenseCategory> getActiveRootExpenseCategoriesWithoutAdvance() {
+        List<ExpenseCategory> roots = expenseCategoryRepo.findByParentIsNullAndActiveTrueOrderByNameAsc();
+        if (roots == null) return Collections.emptyList();
+        return roots.stream()
+                .filter(c -> c != null && !"Подотчет".equalsIgnoreCase(c.getName().trim()))
+                .toList();
+    }
+    /**
+     * Возвращает все активные родительские категории (1-й уровень), ВКЛЮЧАЯ «Подотчет» (для формы расхода на главной странице).
+     */
+    @Transactional(readOnly = true)
+    public List<ExpenseCategory> getActiveRootExpenseCategories() {
+        List<ExpenseCategory> roots = expenseCategoryRepo.findByParentIsNullAndActiveTrueOrderByNameAsc();
+        return (roots != null) ? roots : Collections.emptyList();
+    }
+
+
+    /**
+     * Возвращает все активные подкатегории (2-й уровень), отсортированные по имени.
+     */
+    @Transactional(readOnly = true)
+    public List<ExpenseCategory> getActiveSubCategories() {
+        List<ExpenseCategory> subs = expenseCategoryRepo.findByParentIsNotNullAndActiveTrueOrderByNameAsc();
+        return (subs != null) ? subs : Collections.emptyList();
+    }
+
+    /**
+     * Добавляет новую категорию (1-й уровень, если {@code parentId == null})
+     * или новую подкатегорию (2-й уровень, если {@code parentId != null}).
+     */
+    @Transactional
+    public void addExpenseCategoryOrSub(String name, Long parentId) {
+        String cleanName = (name != null) ? name.trim() : "";
+        if (cleanName.isEmpty()) {
+            throw new IllegalArgumentException("Название не может быть пустым!");
+        }
+
+        if (parentId == null) {
+            if ("Подотчет".equalsIgnoreCase(cleanName)) {
+                throw new IllegalArgumentException("Название «Подотчет» зарезервировано системой!");
+            }
+            Optional<ExpenseCategory> existingOpt = expenseCategoryRepo.findByParentIsNullAndNameIgnoreCase(cleanName);
+            if (existingOpt.isPresent()) {
+                ExpenseCategory existing = existingOpt.get();
+                if (!existing.isActive()) {
+                    existing.setActive(true);
+                    expenseCategoryRepo.save(existing);
+                    serviceTools.log("Справочник: восстановлена категория «" + cleanName + "»");
+                    return;
+                }
+                throw new IllegalArgumentException("Категория «" + cleanName + "» уже существует!");
+            }
+            expenseCategoryRepo.save(new ExpenseCategory(cleanName, null));
+            serviceTools.log("Справочник: добавлена категория «" + cleanName + "»");
+        } else {
+            ExpenseCategory parent = expenseCategoryRepo.findById(parentId)
+                    .orElseThrow(() -> new IllegalArgumentException("Родительская категория не найдена."));
+            if (!parent.isRootCategory()) {
+                throw new IllegalArgumentException("Подкатегорию можно привязать только к категории 1-го уровня!");
+            }
+            Optional<ExpenseCategory> existingOpt = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(parentId, cleanName);
+            if (existingOpt.isPresent()) {
+                ExpenseCategory existing = existingOpt.get();
+                if (!existing.isActive()) {
+                    existing.setActive(true);
+                    expenseCategoryRepo.save(existing);
+                    serviceTools.log("Справочник: восстановлена подкатегория «" + parent.getName() + " → " + cleanName + "»");
+                    return;
+                }
+                throw new IllegalArgumentException("Подкатегория «" + cleanName + "» уже есть в категории «" + parent.getName() + "»!");
+            }
+            expenseCategoryRepo.save(new ExpenseCategory(cleanName, parent));
+            serviceTools.log("Справочник: добавлена подкатегория «" + parent.getName() + " → " + cleanName + "»");
+        }
+    }
+
+    /**
+     * Переносит подкатегорию в другую родительскую категорию ТОЛЬКО для операций текущего года.
+     * Если по подкатегории есть операции за прошлые годы, старая подкатегория архивируется (сохраняя историю),
+     * а в новой категории создаётся новая подкатегория, на которую переключаются операции с 1 января текущего года.
+     */
+    @Transactional
+    public void moveSubCategoryForCurrentYear(Long subCategoryId, Long targetParentId) {
+        ExpenseCategory sub = expenseCategoryRepo.findById(subCategoryId)
+                .orElseThrow(() -> new IllegalArgumentException("Подкатегория не найдена."));
+        if (sub.isRootCategory()) {
+            throw new IllegalArgumentException("Переносить можно только подкатегории 2-го уровня!");
+        }
+        ExpenseCategory newParent = expenseCategoryRepo.findById(targetParentId)
+                .orElseThrow(() -> new IllegalArgumentException("Целевая родительская категория не найдена."));
+        if (!newParent.isRootCategory()) {
+            throw new IllegalArgumentException("Целевая категория должна быть 1-го уровня!");
+        }
+        if (sub.getParent().getId().equals(targetParentId)) {
+            throw new IllegalArgumentException("Подкатегория уже принадлежит категории «" + newParent.getName() + "»!");
+        }
+
+        String oldParentName = sub.getParent().getName();
+        LocalDate startOfYear = LocalDate.of(LocalDate.now().getYear(), 1, 1);
+        long pastOpsCount = transactionRepo.countByCategoryBeforeDate(subCategoryId, startOfYear);
+
+        if (pastOpsCount == 0) {
+            // Операций за прошлые годы нет — просто меняем родителя у текущей подкатегории
+            Optional<ExpenseCategory> duplicateInTarget = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(targetParentId, sub.getName());
+            if (duplicateInTarget.isPresent()) {
+                ExpenseCategory targetSub = duplicateInTarget.get();
+                targetSub.setActive(true);
+                expenseCategoryRepo.save(targetSub);
+                int moved = transactionRepo.reassignCategoryFromDate(subCategoryId, targetSub, startOfYear);
+                expenseCategoryRepo.delete(sub);
+                serviceTools.log("Справочник: подкатегория «" + sub.getName() + "» объединена в «" + newParent.getName() + "» (перенесено операций текущего года: " + moved + ")");
+            } else {
+                sub.setParent(newParent);
+                expenseCategoryRepo.save(sub);
+                serviceTools.log("Справочник: подкатегория «" + sub.getName() + "» перенесена из «" + oldParentName + "» в «" + newParent.getName() + "»");
+            }
+        } else {
+            // Есть операции в прошлых годах: сохраняем старую подкатегорию в архиве для истории прошлых лет
+            ExpenseCategory targetSub = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(targetParentId, sub.getName())
+                    .orElseGet(() -> new ExpenseCategory(sub.getName(), newParent));
+            targetSub.setActive(true);
+            targetSub = expenseCategoryRepo.save(targetSub);
+
+            int movedCount = transactionRepo.reassignCategoryFromDate(subCategoryId, targetSub, startOfYear);
+            sub.setActive(false);
+            expenseCategoryRepo.save(sub);
+
+            serviceTools.log("Справочник: подкатегория «" + sub.getName() + "» перенесена из «" + oldParentName + "» в «" + newParent.getName() +
+                    "» для операций с " + startOfYear + " (перепривязано операций: " + movedCount + ", архивных операций сохранено: " + pastOpsCount + ")");
+        }
+    }
+
+
     // ==================== ТИПЫ ПРИХОДА (КАТЕГОРИИ ПОСТУПЛЕНИЙ) ====================
 
     /**

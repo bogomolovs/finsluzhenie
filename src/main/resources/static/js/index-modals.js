@@ -30,13 +30,28 @@ function openEditModal(btn) {
     document.getElementById('editDate').value = btn.dataset.date;
     document.getElementById('editComment').value = btn.dataset.comment || '';
 
+    const subCatGroup = document.getElementById('editExpenseSubCatGroup');
+    const subCatSelect = document.getElementById('editSubCat');
+    const editProjectGroup = document.getElementById('editProjectGroup');
+    const editProject = document.getElementById('editProject');
+
     document.getElementById('editIncomeCatGroup').style.display = isIncome ? 'block' : 'none';
     document.getElementById('editExpenseCatGroup').style.display = isIncome ? 'none' : 'block';
+    if (subCatGroup) subCatGroup.style.display = (isIncome || hasChildren) ? 'none' : 'block';
+    if (editProjectGroup) editProjectGroup.style.display = isIncome ? 'none' : 'block';
 
     if (isIncome) {
         incomeCatSelect.value = btn.dataset.incomecat || '';
+        if (subCatSelect) subCatSelect.value = '';
+        if (editProject) editProject.value = '';
     } else {
         catSelect.value = btn.dataset.cat;
+        if (typeof onEditCategoryChange === 'function') {
+            onEditCategoryChange(btn.dataset.cat, btn.dataset.subcat || '');
+        } else if (subCatSelect) {
+            subCatSelect.value = btn.dataset.subcat || '';
+        }
+        if (editProject) editProject.value = btn.dataset.project || '';
     }
 
     // Поле выбора счета доступно всегда (в том числе для записи "Подотчет")
@@ -51,15 +66,6 @@ function openEditModal(btn) {
 
     document.getElementById('editModal').style.display = 'flex';
 
-    const editProjectGroup = document.getElementById('editProjectGroup');
-    const editProject = document.getElementById('editProject');
-    if (isIncome) {
-        if (editProjectGroup) editProjectGroup.style.display = 'none';
-        if (editProject) editProject.value = '';
-    } else {
-        if (editProjectGroup) editProjectGroup.style.display = 'block';
-        if (editProject) editProject.value = btn.dataset.project || '';
-    }
 }
 
 /**
@@ -143,4 +149,71 @@ function fillQuarter(year, q) {
     document.getElementById('pcStartDate').value = item.start;
     document.getElementById('pcEndDate').value = item.end;
     document.getElementById('pcComment').value = item.name;
+}
+async function initDbViewerTables() {
+    const sel = document.getElementById('dbViewerTableSelect');
+    if (!sel) return;
+    const prev = sel.value;
+    try {
+        const resp = await fetch('/api/db/tables');
+        if (!resp.ok) return;
+        const tables = await resp.json();
+        sel.innerHTML = '<option value="">— Выберите таблицу —</option>';
+        tables.forEach(t => {
+            const opt = document.createElement('option');
+            opt.value = t;
+            opt.textContent = t;
+            sel.appendChild(opt);
+        });
+        if (prev && tables.includes(prev)) {
+            sel.value = prev;
+            loadDbTablePreview(prev);
+        }
+    } catch (e) {
+        console.error('Ошибка загрузки списка таблиц:', e);
+    }
+}
+
+async function loadDbTablePreview(tableName) {
+    const box = document.getElementById('dbViewerContainer');
+    if (!box) return;
+    if (!tableName) {
+        box.innerHTML = '<div style="padding:16px; text-align:center; color:#94a3b8;">Выберите таблицу из списка</div>';
+        return;
+    }
+    box.innerHTML = '<div style="padding:16px; text-align:center; color:#64748b;">Загрузка...</div>';
+    try {
+        const whereVal = document.getElementById('dbViewerWhereInput')?.value || '';
+        const url = '/api/db/table/' + encodeURIComponent(tableName) + (whereVal.trim() ? '?where=' + encodeURIComponent(whereVal.trim()) : '');
+        const resp = await fetch(url);
+        const data = await resp.json();
+        if (!resp.ok) {
+            box.innerHTML = '<div style="padding:16px; color:#dc2626;">' + (data.error || 'Ошибка загрузки') + '</div>';
+            return;
+        }
+        if (!data.rows || !data.rows.length) {
+            box.innerHTML = '<div style="padding:16px; text-align:center; color:#94a3b8;">Таблица пуста (0 записей)</div>';
+            return;
+        }
+
+        let html = '<table style="width:100%; border-collapse:collapse; font-size:12px;"><thead><tr style="background:#f1f5f9; position:sticky; top:0;">';
+        data.columns.forEach(c => {
+            html += '<th style="padding:6px 8px; border-bottom:1px solid #cbd5e1; text-align:left; white-space:nowrap;">' + c + '</th>';
+        });
+        html += '</tr></thead><tbody>';
+        data.rows.forEach(row => {
+            html += '<tr style="border-bottom:1px solid #e2e8f0;">';
+            data.columns.forEach(c => {
+                const raw = row[c];
+                const val = (raw === null || raw === undefined) ? '<span style="color:#94a3b8;">NULL</span>' : String(raw);
+                const title = (raw === null || raw === undefined) ? 'NULL' : String(raw).replace(/"/g, '&quot;');
+                html += '<td style="padding:5px 8px; white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis;" title="' + title + '">' + val + '</td>';
+            });
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+        box.innerHTML = html;
+    } catch (e) {
+        box.innerHTML = '<div style="padding:16px; color:#dc2626;">Ошибка соединения с сервером</div>';
+    }
 }

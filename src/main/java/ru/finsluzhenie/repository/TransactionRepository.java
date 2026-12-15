@@ -3,8 +3,10 @@ package ru.finsluzhenie.repository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ru.finsluzhenie.model.ExpenseCategory;
 import ru.finsluzhenie.model.PaymentMethod;
 import ru.finsluzhenie.model.Transaction;
 
@@ -92,5 +94,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     @Query("SELECT DISTINCT t.project.id FROM Transaction t WHERE t.project IS NOT NULL")
     Set<Long> findUsedProjectIds();
+
+    @Query("SELECT COUNT(t) FROM Transaction t WHERE t.expenseCategory.id = :categoryId AND t.date < :startOfCurrentYear")
+    long countByCategoryBeforeDate(@Param("categoryId") Long categoryId, @Param("startOfCurrentYear") LocalDate startOfCurrentYear);
+
+    @Modifying
+    @Query("UPDATE Transaction t SET t.expenseCategory = :newCategory WHERE t.expenseCategory.id = :oldCategoryId AND t.date >= :startOfCurrentYear")
+    int reassignCategoryFromDate(@Param("oldCategoryId") Long oldCategoryId,
+                                 @Param("newCategory") ExpenseCategory newCategory,
+                                 @Param("startOfCurrentYear") LocalDate startOfCurrentYear);
+
 
 }

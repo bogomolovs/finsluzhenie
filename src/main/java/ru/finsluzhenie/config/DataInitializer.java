@@ -5,14 +5,16 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import ru.finsluzhenie.controller.PeriodClosingController;
 import ru.finsluzhenie.model.*;
 import ru.finsluzhenie.repository.*;
 
 import java.time.LocalDate;
 import java.util.Optional;
-
 import java.util.List;
+
+
 
 /**
  * Конфигурационный класс первичной инициализации данных при старте приложения «ФинСлужение».
@@ -49,7 +51,7 @@ public class DataInitializer {
     /**
      * Ожидаемая версия схемы базы данных (v4 включает таблицу пользователей {@code app_users}).
      */
-    public static final int EXPECTED_DB_VERSION = 7;
+    public static final int EXPECTED_DB_VERSION = 8;
 
     // Логин первоначального кассира из конфигурации / переменных окружения
     @Value("${app.security.username:kassir}")
@@ -77,7 +79,8 @@ public class DataInitializer {
                                           AppUserRepository appUserRepo,
                                           PasswordEncoder passwordEncoder,
                                           ServiceTools serviceTools,
-                                          ClosedPeriodRepository closedPeriodRepo) {
+                                          ClosedPeriodRepository closedPeriodRepo,
+                                          JdbcTemplate jdbcTemplate) {
         return args -> {
             // 1. Инициализация или актуализация версии схемы базы данных
             Optional<SystemSetting> versionOpt = settingRepo.findById(DB_VERSION_KEY);
@@ -89,11 +92,25 @@ public class DataInitializer {
                 try {
                     int currentVer = Integer.parseInt(versionSetting.getValue().trim());
                     if (currentVer < EXPECTED_DB_VERSION) {
+                        if (currentVer < 8) {
+                            try {
+                                List<String> oldIndexes = jdbcTemplate.queryForList(
+                                        "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='expense_categories' AND sql LIKE '%UNIQUE%'",
+                                        String.class
+                                );
+                                for (String idxName : oldIndexes) {
+                                    if (idxName != null && !idxName.startsWith("sqlite_autoindex_")) {
+                                        jdbcTemplate.execute("DROP INDEX IF EXISTS \"" + idxName + "\"");
+                                    }
+                                }
+                            } catch (Exception e) {
+                                serviceTools.log("Предупреждение при обновлении индексов expense_categories (v8): " + e.getMessage());
+                            }
+                        }
                         versionSetting.setValue(String.valueOf(EXPECTED_DB_VERSION));
                         settingRepo.save(versionSetting);
                         serviceTools.log("Схема БД обновлена с v" + currentVer + " до v" + EXPECTED_DB_VERSION);
-                    }
-                } catch (NumberFormatException e) {
+                    }                } catch (NumberFormatException e) {
                     serviceTools.log("Предупреждение: некорректное значение версии БД, установлено v" + EXPECTED_DB_VERSION);
                     versionSetting.setValue(String.valueOf(EXPECTED_DB_VERSION));
                     settingRepo.save(versionSetting);
@@ -165,5 +182,27 @@ public class DataInitializer {
             }
         };
     }
+
+    /**
+     * Удаляет устаревший функциональный индекс по выражению до запуска Hibernate SchemaMigrator,
+     * так как Hibernate 7.4 не поддерживает индексы SQLite по выражениям (COALESCE/LOWER).
+     */
+    @Bean
+    public static org.springframework.beans.factory.config.BeanPostProcessor sqliteIndexCleanupPostProcessor() {
+        return new org.springframework.beans.factory.config.BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (bean instanceof javax.sql.DataSource ds) {
+                    try (java.sql.Connection conn = ds.getConnection();
+                         java.sql.Statement st = conn.createStatement()) {
+                        st.execute("DROP INDEX IF EXISTS idx_exp_cat_parent_name");
+                    } catch (Exception ignored) {
+                    }
+                }
+                return bean;
+            }
+        };
+    }
+
 }
 

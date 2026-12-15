@@ -1,4 +1,5 @@
-const CACHE_NAME = 'finsluzhenie-pwa-v4';
+const CACHE_NAME = 'finsluzhenie-cache-v2.4.0';
+
 const STATIC_ASSETS = [
     '/manifest.json',
     '/favicon.png',
