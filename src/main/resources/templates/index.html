@@ -111,7 +111,6 @@
             </div>
         </div>
 
-        <!-- Форма Расхода -->
         <div class="col-6">
             <!-- карточка «Добавить расход» -->
             <div class="card">
@@ -120,6 +119,7 @@
                 </div>
                 <div class="card-body">
                     <form th:action="@{/expense/add}" method="post">
+<!-- Первая линия-->
                         <div class="form-row form-group">
                             <div>
                                 <label>Откуда списать</label>
@@ -139,7 +139,7 @@
                                 <input type="date" name="date" th:value="${today}" th:max="${currentDate}" required>
                             </div>
                         </div>
-
+<!-- Вторая линия-->
                         <div style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; flex-wrap: wrap;">
                             <div style="flex: 1; min-width: 150px;">
                                 <label>Тип трат: категория</label>
@@ -160,7 +160,7 @@
                                             th:text="${sub.name}"></option>
                                 </select>
                             </div>
-
+<!--Третья линия-->
                             <button type="button"
                                     onclick="openCategoriesManageModal(document.getElementById('expenseCategorySelect').value)"
                                     title="Редактировать категории и подкатегории"
@@ -169,28 +169,29 @@
                             </button>
                         </div>
 
+                        <div style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px;">
+                            <div style="flex: 6 1 0; min-width: 0;">
+                                <label style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Описание (на что, кто и прочее)</label>
+                                <input type="text" name="comment" placeholder="Например: закупка продуктов на праздник Жатвы, отв. Иванов" style="width: 100%; margin-bottom: 0;">
+                            </div>
 
-                        <div class="form-group">
-                            <label>Описание (на что, кто и прочее)</label>
-                            <input type="text" name="comment" placeholder="Например: закупка продуктов на праздник Жатвы, отв. Иванов">
-                        </div>
-                        <div>
-                            <label>Проект (субконто)</label>
-                            <div style="display: flex; gap: 8px; align-items: stretch; margin-bottom: 12px;">
-                                <select name="projectId" style="flex: 1; margin-bottom: 0;">
+                            <div style="flex: 3 1 0; min-width: 0;">
+                                <label style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Проект (субконто)</label>
+                                <select name="projectId" style="width: 100%; margin-bottom: 0;">
                                     <option value="">— Без проекта —</option>
                                     <option th:each="p : ${projects}"
                                             th:value="${p.id}"
                                             th:text="${p.name}"
                                             th:title="${p.comment}"></option>
                                 </select>
-                                <button type="button"
-                                        onclick="document.getElementById('projectsModal').style.display='flex'"
-                                        title="Редактировать список проектов"
-                                        style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #475569; cursor: pointer; font-size: 16px; padding: 0 12px; flex-shrink: 0;">
-                                    ⚙
-                                </button>
                             </div>
+
+                            <button type="button"
+                                    onclick="document.getElementById('projectsModal').style.display='flex'"
+                                    title="Редактировать список проектов"
+                                    style="height: 38px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #475569; cursor: pointer; font-size: 16px; padding: 0 12px; flex-shrink: 0;">
+                                ⚙
+                            </button>
                         </div>
 
                         <button type="submit" class="btn btn-red btn-w100">Сохранить расход</button>

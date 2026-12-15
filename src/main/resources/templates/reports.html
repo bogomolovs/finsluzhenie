@@ -406,29 +406,36 @@
                         </th>
                     </tr>
                     </thead>
-                    <tbody>
-                    <tr th:if="${#lists.isEmpty(expenses)}">
-                        <td colspan="5" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
-                    </tr>
-                    <tr th:each="exp : ${expenses}" th:style="${exp.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
-                        <td style="white-space: nowrap;" th:data-sort-val="${exp.date}" th:text="${#temporals.format(exp.date, 'dd-MM-yyyy')}"></td>
-                        <td style="white-space: nowrap;" th:text="${exp.paymentMethod.title}"></td>
-                        <td style="white-space: nowrap;" th:text="${exp.expenseCategoryDisplayName}"></td>
-                        <td th:text="${exp.comment != null && !exp.comment.isEmpty() ? exp.comment : '—'}"></td>
-                        <td class="text-right" style="font-weight: 600; white-space: nowrap;"
-                            th:data-sort-val="${exp.amount}"
-                            th:text="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
-                    </tr>
-                    </tbody>
-                    <tbody th:unless="${#lists.isEmpty(expenses)}">
-                    <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
-                        <td colspan="4">Итого расход:</td>
-                        <td class="text-right" style="white-space: nowrap;"
-                            th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
-                    </tr>
+                    <tbody id="expenseTableBody">
+                        <tr th:if="${#lists.isEmpty(expenses)}">
+                            <td colspan="5" style="text-align:center; color:#888;">За выбранный период расходов нет</td>
+                        </tr>
+                        <tr th:each="exp : ${expenses}" th:style="${exp.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
+                            <td style="white-space: nowrap;" th:data-sort-val="${exp.date}" th:text="${#temporals.format(exp.date, 'dd-MM-yyyy')}"></td>
+                            <td style="white-space: nowrap;" th:text="${exp.paymentMethod.title}"></td>
+                            <td style="white-space: nowrap;" th:text="${exp.expenseCategoryDisplayName}"></td>
+                            <td th:text="${exp.comment != null && !exp.comment.isEmpty() ? exp.comment : '—'}"></td>
+                            <td class="text-right" style="font-weight: 600; white-space: nowrap;"
+                                th:data-sort-val="${exp.amount}"
+                                th:text="${#numbers.formatDecimal(exp.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                        </tr>
+                        </tbody>
+                        <tbody th:unless="${#lists.isEmpty(expenses)}">
+                        <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                            <td colspan="4">Итого расход:</td>
+                            <td class="text-right" style="white-space: nowrap;"
+                                th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                        </tr>
                     </tbody>
 
                 </table>
+            </div>
+            <!-- Панель переключения страниц для расхода (появится автоматически, если записей > 20) -->
+            <div id="expensePagination" class="no-print"
+                 style="display:none; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid #e2e8f0; background:#f8fafc;">
+                <button type="button" id="expPrevBtn" onclick="changeExpensePage(-1)" class="btn btn-sm btn-reset">← Назад</button>
+                <span id="expPageInfo" style="font-size:13px; color:#64748b;"></span>
+                <button type="button" id="expNextBtn" onclick="changeExpensePage(1)" class="btn btn-sm btn-reset">Вперед →</button>
             </div>
         </div>
     </div>
@@ -847,6 +854,52 @@
 
     document.addEventListener('DOMContentLoaded', renderIncomePage);
 
+    // Пагинация для 2-го отчета (расход средств) по 20 строк
+    const EXP_PAGE_SIZE = 20;
+    let expCurrentPage = 0;
+
+    function renderExpensePage() {
+        const tbody = document.getElementById('expenseTableBody');
+        const pager = document.getElementById('expensePagination');
+        if (!tbody || !pager) return;
+
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        if (rows.length <= EXP_PAGE_SIZE) {
+            pager.style.display = 'none';
+            return;
+        }
+
+        const totalPages = Math.ceil(rows.length / EXP_PAGE_SIZE);
+        if (expCurrentPage >= totalPages) expCurrentPage = totalPages - 1;
+        if (expCurrentPage < 0) expCurrentPage = 0;
+
+        const start = expCurrentPage * EXP_PAGE_SIZE;
+        const end = start + EXP_PAGE_SIZE;
+
+        rows.forEach((row, idx) => {
+            row.style.display = (idx >= start && idx < end) ? '' : 'none';
+        });
+
+        pager.style.display = 'flex';
+        document.getElementById('expPageInfo').textContent = `Страница ${expCurrentPage + 1} из ${totalPages} (всего записей: ${rows.length})`;
+        document.getElementById('expPrevBtn').style.visibility = (expCurrentPage > 0) ? 'visible' : 'hidden';
+        document.getElementById('expNextBtn').style.visibility = (expCurrentPage < totalPages - 1) ? 'visible' : 'hidden';
+    }
+
+    function changeExpensePage(delta) {
+        expCurrentPage += delta;
+        renderExpensePage();
+    }
+
+    window.addEventListener('beforeprint', () => {
+        const tbody = document.getElementById('expenseTableBody');
+        if (tbody) tbody.querySelectorAll('tr').forEach(r => r.style.display = '');
+    });
+    window.addEventListener('afterprint', renderExpensePage);
+
+    document.addEventListener('DOMContentLoaded', renderExpensePage);
+
+
     function printSingleCard(btnEl) {
         const card = btnEl.closest('.card');
         const periodHeader = document.getElementById('printPeriodHeader');
@@ -935,6 +988,12 @@
             incCurrentPage = 0;
             renderIncomePage();
         }
+        // сброс на 1-ю страницу после сортировки таблицы расходов
+        if (tableId === 'expensesTable' && typeof renderExpensePage === 'function') {
+            expCurrentPage = 0;
+            renderExpensePage();
+        }
+
     }
 
     // функция фильтрации
