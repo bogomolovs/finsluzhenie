@@ -6,52 +6,8 @@
 </head>
 <body>
 
-<!-- Верхнее контекстное меню в едином стиле с остальными страницами -->
-<nav class="navbar">
-    <div class="navbar-inner">
-        <!-- Левая некликабельная плашка с логотипом-колоском в едином стиле со всеми кнопками -->
-        <div style="display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
-            <img th:src="@{/favicon.png}" alt="Логотип ФС" width="22" height="22" style="width: 22px; height: 22px; border-radius: 5px; object-fit: contain; display: block;">
-        </div>
-
-        <!-- Правая группа кнопок: "Назад" и "Выход" -->
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <!-- Кнопка "Назад" с зелёной изогнутой стрелкой возврата -->
-            <a th:href="@{/}"
-               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
-               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
-               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                📒 Журнал
-            </a>
-
-            <!-- Кнопка "Отчеты" -->
-            <a th:href="@{/reports}"
-               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
-               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
-               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                📊 Отчеты
-            </a>
-            <!-- Кнопка Бюджет" -->
-            <span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.24); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
-                🎯 План
-            </span>
-
-            <form th:action="@{/logout}" method="post" style="margin: 0;">
-                <button type="submit"
-                        style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; font-family: inherit; cursor: pointer; transition: background 0.2s;"
-                        onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
-                        onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                        <polyline points="16 17 21 12 16 7"/>
-                        <line x1="21" y1="12" x2="9" y2="12"/>
-                    </svg>
-                    Выход
-                </button>
-            </form>
-        </div>
-    </div>
-</nav>
+<!-- МЕНЮ -->
+<div th:replace="~{fragments/navbar :: navbar('budget')}"></div>
 
 <div class="container">
 

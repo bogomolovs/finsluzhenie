@@ -53,53 +53,10 @@
         }
     </style>
 </head>
-
-
 <body>
-<nav class="navbar">
-    <div class="navbar-inner">
-        <!-- Левая некликабельная плашка с логотипом-колоском и названием подотчета -->
-        <div style="display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
-            <img th:src="@{/favicon.png}" alt="Логотип ФС" width="22" height="22"
-                 style="width: 22px; height: 22px; border-radius: 5px; object-fit: contain; display: block;">
-            <span>
-                Подотчет от <span th:text="${#temporals.format(parent.date, 'dd-MM-yyyy')}"></span>
-                <span th:if="${parent.comment != null and !parent.comment.isEmpty()}"
-                      th:text="' (' + ${parent.comment} + ')'" style="color:#fbbf24;"></span>
-            </span>
-        </div>
 
-        <!-- Правая группа кнопок: "Назад" (с зелёной стрелкой) и "Выход" (с красной дверкой) -->
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <!-- Кнопка "Назад" с зелёной изогнутой стрелкой возврата -->
-            <a th:href="@{/}"
-               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
-               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
-               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 14 4 9 9 4"/>
-                    <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
-                </svg>
-                Назад
-            </a>
-
-            <!-- Кнопка "Выход" с красной дверкой в едином стиле -->
-            <form th:action="@{/logout}" method="post" style="margin: 0;">
-                <button type="submit"
-                        style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; font-family: inherit; cursor: pointer; transition: background 0.2s;"
-                        onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
-                        onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                        <polyline points="16 17 21 12 16 7"/>
-                        <line x1="21" y1="12" x2="9" y2="12"/>
-                    </svg>
-                    Выход
-                </button>
-            </form>
-        </div>
-    </div>
-</nav>
+<!-- МЕНЮ -->
+<div th:replace="~{fragments/navbar :: navbar('advance')}"></div>
 
 <div class="container">
     <!-- Чтобы пользователь видел сообщение, если сработала блокировка периода или будущей даты -->
@@ -163,7 +120,16 @@
                                 th:text="${p.name}"
                                 th:title="${p.comment}"></option>
                     </select>
-                    <button type="submit" class="btn btn-red">Добавить позицию</button>
+                    <button type="submit" class="btn btn-red btn-w100">Добавить позицию</button>
+
+                    <!-- Разделитель -->
+                    <div class="no-print" style="margin: 13px 0 4px 0; border-top: 2px dashed #cbd5e1;"></div>
+
+                    <a th:href="@{/}" class="btn btn-w100"
+                       style="margin-top: 8px; background: #fff; border: 1px solid #cbd5e1; color: #b45309; font-weight: 700; text-align: center; text-decoration: none;">
+                        📒 Вернуться в журнал
+                    </a>
+
                 </form>
             </div>
         </div>

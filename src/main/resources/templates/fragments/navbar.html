@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org">
+<body>
+<nav th:fragment="navbar(activeTab)" class="navbar">
+    <div class="navbar-inner">
+
+        <!-- Левая плашка с логотипом и названием (как на странице входа) -->
+        <div style="display: inline-flex; align-items: center; gap: 10px; cursor: default; user-select: none;">
+            <div style="display: inline-flex; align-items: center; justify-content: center; padding: 6px; background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px;">
+                <img th:src="@{/favicon.png}" alt="Логотип ФС" width="24" height="24" style="width: 24px; height: 24px; border-radius: 4px; object-fit: contain; display: block;">
+            </div>
+            <span style="font-size: 16px; font-weight: 700; letter-spacing: 0.3px; color: #ffffff; line-height: 1.2;">Kοδράντης.RU</span>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <!-- 1. ЖУРНАЛ -->
+            <span th:if="${activeTab == 'journal'}"
+                  style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(56, 189, 248, 0.22); color: #ffffff; border: 2px solid #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.35); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+                📒 Журнал
+            </span>
+            <a th:unless="${activeTab == 'journal'}" th:href="@{/}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                📒 Журнал
+            </a>
+
+            <!-- 2. ОТЧЕТЫ -->
+            <span th:if="${activeTab == 'reports'}"
+                  style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(56, 189, 248, 0.22); color: #ffffff; border: 2px solid #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.35); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+                📊 Отчеты
+            </span>
+            <a th:unless="${activeTab == 'reports'}" th:href="@{/reports}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                📊 Отчеты
+            </a>
+
+            <!-- 3. ПЛАН -->
+            <span th:if="${activeTab == 'budget'}"
+                  style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(56, 189, 248, 0.22); color: #ffffff; border: 2px solid #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.35); border-radius: 6px; font-size: 14px; font-weight: 600; cursor: default; user-select: none;">
+                🎯 План
+            </span>
+            <a th:unless="${activeTab == 'budget'}" th:href="@{/budget}"
+               style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; text-decoration: none; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; transition: background 0.2s;"
+               onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+               onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                🎯 План
+            </a>
+
+            <!-- 4. ВЫХОД -->
+            <form th:action="@{/logout}" method="post" style="margin: 0;">
+                <button type="submit"
+                        style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; background: rgba(255, 255, 255, 0.14); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 6px; font-size: 14px; font-weight: 500; font-family: inherit; cursor: pointer; transition: background 0.2s;"
+                        onmouseover="this.style.background='rgba(255, 255, 255, 0.24)'"
+                        onmouseout="this.style.background='rgba(255, 255, 255, 0.14)'">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                        <polyline points="16 17 21 12 16 7"/>
+                        <line x1="21" y1="12" x2="9" y2="12"/>
+                    </svg>
+                    Выход
+                </button>
+            </form>
+        </div>
+    </div>
+</nav>
+</body>
+</html>
