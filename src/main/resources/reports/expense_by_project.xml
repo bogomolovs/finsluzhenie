@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="UTF8"?>
+<Report>
+  <object Type="Object" ClassName="LimeReport::ReportDesignIntfPrivate">
+    <objectName Type="QString"></objectName>
+    <pages Type="Collection">
+      <item Type="Object" ClassName="LimeReport::PageDesignIntf">
+        <objectName Type="QString">page1</objectName>
+        <sceneRect width="2200" x="-50" y="-50" height="3071" Type="QRect"/>
+        <bspTreeDepth Type="int" Value="5"/>
+        <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+        <sortCacheEnabled Type="bool" Value="0"/>
+        <stickyFocus Type="bool" Value="0"/>
+        <pageItem Type="Object" ClassName="PageItem">
+          <objectName Type="QString">ReportPage1</objectName>
+          <geometry width="2100" x="0" y="0" height="2971" Type="QRect"/>
+          <children Type="Collection">
+            <item Type="Object" ClassName="ReportHeader">
+              <objectName Type="QString">ReportHeader1</objectName>
+              <geometry width="1900" x="100" y="50" height="240" Type="QRect"/>
+              <children Type="Collection">
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">TitleText</objectName>
+                  <geometry width="1900" x="0" y="5" height="65" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="0"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Сводный отчёт по проектам за период с $D{reportdata.startDate} по $D{reportdata.endDate}</content>
+                  <margin Type="int" Value="4"/>
+                  <alignment Type="enumAndFlags" Value="132"/>
+                  <font undeline="0" family="Arial" pointSize="13" bold="1" Type="QFont" italic="0"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ffffff"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">SubTitleText</objectName>
+                  <geometry width="1900" x="0" y="75" height="45" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="0"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Система оперативного финансового учёта «ФинСлужение»</content>
+                  <margin Type="int" Value="4"/>
+                  <alignment Type="enumAndFlags" Value="132"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="1"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ffffff"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ColProject</objectName>
+                  <geometry width="1150" x="0" y="170" height="70" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Проект / Целевая программа</content>
+                  <margin Type="int" Value="8"/>
+                  <alignment Type="enumAndFlags" Value="129"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ColCash</objectName>
+                  <geometry width="250" x="1150" y="170" height="70" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Наличный, ₽</content>
+                  <margin Type="int" Value="4"/>
+                  <alignment Type="enumAndFlags" Value="132"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ColNonCash</objectName>
+                  <geometry width="250" x="1400" y="170" height="70" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Безналичный, ₽</content>
+                  <margin Type="int" Value="4"/>
+                  <alignment Type="enumAndFlags" Value="132"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ColTotal</objectName>
+                  <geometry width="250" x="1650" y="170" height="70" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportHeader1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <content Type="QString">Всего, ₽</content>
+                  <margin Type="int" Value="4"/>
+                  <alignment Type="enumAndFlags" Value="132"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundOpacity Type="int" Value="100"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                  <fontColor Type="QColor" Value="#000000"/>
+                </item>
+              </children>
+              <zOrder Type="qreal" Value="0"/>
+              <borders Type="enumAndFlags" Value="0"/>
+              <parent Type="QString">ReportPage1</parent>
+              <autoHeight Type="bool" Value="1"/>
+              <bandIndex Type="int" Value="0"/>
+              <keepBottomSpace Type="bool" Value="0"/>
+              <parentBand Type="QString"></parentBand>
+              <splittable Type="bool" Value="1"/>
+            </item>
+            <item Type="Object" ClassName="Data">
+              <objectName Type="QString">DataBand1</objectName>
+              <geometry width="1900" x="100" y="295" height="55" Type="QRect"/>
+              <children Type="Collection">
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ValProject</objectName>
+                  <geometry width="1150" x="0" y="0" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">DataBand1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <stretchToMaxHeight Type="bool" Value="1"/>
+                  <content Type="QString">$D{reportdata.project_name}</content>
+                  <margin Type="int" Value="8"/>
+                  <alignment Type="enumAndFlags" Value="129"/>
+                  <autoHeight Type="bool" Value="1"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ValCash</objectName>
+                  <geometry width="250" x="1150" y="0" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">DataBand1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <stretchToMaxHeight Type="bool" Value="1"/>
+                  <content Type="QString">$D{reportdata.cash_amount}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ValNonCash</objectName>
+                  <geometry width="250" x="1400" y="0" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">DataBand1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <stretchToMaxHeight Type="bool" Value="1"/>
+                  <content Type="QString">$D{reportdata.non_cash_amount}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">ValTotal</objectName>
+                  <geometry width="250" x="1650" y="0" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <zOrder Type="qreal" Value="0"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">DataBand1</parent>
+                  <itemLocation Type="enumAndFlags" Value="0"/>
+                  <stretchToMaxHeight Type="bool" Value="1"/>
+                  <content Type="QString">$D{reportdata.amount}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                </item>
+              </children>
+              <zOrder Type="qreal" Value="0"/>
+              <borders Type="enumAndFlags" Value="0"/>
+              <parent Type="QString">ReportPage1</parent>
+              <autoHeight Type="bool" Value="1"/>
+              <bandIndex Type="int" Value="1"/>
+              <keepBottomSpace Type="bool" Value="0"/>
+              <parentBand Type="QString"></parentBand>
+              <splittable Type="bool" Value="0"/>
+              <datasource Type="QString">reportdata</datasource>
+              <tryToKeepTogether Type="bool" Value="0"/>
+            </item>
+            <item Type="Object" ClassName="ReportFooter">
+              <objectName Type="QString">ReportFooter1</objectName>
+              <geometry width="1900" x="100" y="365" height="240" Type="QRect"/>
+              <children Type="Collection">
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">TotLabel</objectName>
+                  <geometry width="1150" x="0" y="10" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">ИТОГО ПО ПРОЕКТАМ, ₽:</content>
+                  <margin Type="int" Value="8"/>
+                  <alignment Type="enumAndFlags" Value="129"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">TotCash</objectName>
+                  <geometry width="250" x="1150" y="10" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">$D{reportdata.totalCash}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">TotNonCash</objectName>
+                  <geometry width="250" x="1400" y="10" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">$D{reportdata.totalNonCash}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">TotAll</objectName>
+                  <geometry width="250" x="1650" y="10" height="55" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <borders Type="enumAndFlags" Value="15"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">$D{reportdata.totalAmount}</content>
+                  <margin Type="int" Value="6"/>
+                  <alignment Type="enumAndFlags" Value="130"/>
+                  <font undeline="0" family="Arial" pointSize="10" bold="1" Type="QFont" italic="0"/>
+                  <backgroundMode Type="enumAndFlags" Value="1"/>
+                  <backgroundColor Type="QColor" Value="#ededed"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">FooterDate</objectName>
+                  <geometry width="1900" x="0" y="110" height="45" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">Дата: «____» ______________ 20____ г.</content>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+                </item>
+                <item Type="Object" ClassName="TextItem">
+                  <objectName Type="QString">FooterSign</objectName>
+                  <geometry width="1900" x="0" y="175" height="45" Type="QRect"/>
+                  <children Type="Collection"/>
+                  <parent Type="QString">ReportFooter1</parent>
+                  <content Type="QString">Ответственное лицо: _________________ / _____________ /</content>
+                  <font undeline="0" family="Arial" pointSize="10" bold="0" Type="QFont" italic="0"/>
+                </item>
+              </children>
+              <parent Type="QString">ReportPage1</parent>
+              <autoHeight Type="bool" Value="1"/>
+              <bandIndex Type="int" Value="2"/>
+            </item>
+          </children>
+          <parent Type="QString"></parent>
+          <topMargin Type="int" Value="10"/>
+          <bottomMargin Type="int" Value="10"/>
+          <rightMargin Type="int" Value="10"/>
+          <leftMargin Type="int" Value="10"/>
+          <pageOrientation Type="enumAndFlags" Value="0"/>
+          <pageSize Type="enumAndFlags" Value="0"/>
+        </pageItem>
+      </item>
+    </pages>
+    <datasourcesManager Type="Object" ClassName="LimeReport::DataSourceManager">
+      <objectName Type="QString">datasources</objectName>
+      <connections Type="Collection"/>
+      <queries Type="Collection"/>
+      <subqueries Type="Collection"/>
+      <subproxies Type="Collection"/>
+      <variables Type="Collection"/>
+    </datasourcesManager>
+    <scriptContext Type="Object" ClassName="LimeReport::ScriptEngineContext">
+      <objectName Type="QString"></objectName>
+      <dialogs Type="Collection"/>
+      <initScript Type="QString"></initScript>
+    </scriptContext>
+  </object>
+</Report>
