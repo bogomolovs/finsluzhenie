@@ -50,17 +50,17 @@ src/main/
 │   │   ├── BudgetController         # Годовое планирование и контроль бюджетных лимитов (/budget)
 │   │   ├── UserController           # AJAX-управление учётными записями пользователей
 │   │   └── UiPreferencesController  # Сохранение персональной ширины колонок журнала по пользователям и устройствам
-│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService, BudgetService)
+│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService, BudgetService, UniversalLimeReportService)
 │   ├── model/           # Сущности предметной области (Transaction, ExpenseCategory, IncomeCategory, AppUser, UserRole, SystemSetting, Project, BudgetGroup)
 │   └── repository/      # Слой доступа к данным и SQL-агрегации (Spring Data JPA, включая ProjectRepository и BudgetGroupRepository)
 └── resources/
+    ├── reports/         # Файлы шаблонов для LimeReport
     ├── static/
     │   ├── css/         # Единые стили (main.css) и мобильная адаптация (mobile.css)
     │   ├── js/          # Модули фронтенда (journal-resizer.js, users-modal.js, index-modals.js, advance-modals.js, categories-modal.js, reports.js, pwa-init.js, projects-modal.js, chart.umd.min.js)
     │   └── sw.js        # Service Worker и манифест PWA (manifest.json, offline.html)
     └── templates/       # HTML-шаблоны Thymeleaf и общий фрагмент шапки (index.html, advance.html, reports.html, budget.html, login.html, fragments/head.html)
 ```
-
 ---
 
 ## Технологический стек

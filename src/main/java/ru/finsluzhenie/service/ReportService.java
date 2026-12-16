@@ -666,52 +666,83 @@ public class ReportService {
                 .replace("'", "&apos;");
     }
 
+    /**
+     * Выполняет глобальный поиск операций (прихода и/или расхода) по описанию без ограничения дат
+     * одним оптимизированным SQL-запросом с JOIN справочников (устраняет проблему N+1 запросов Hibernate).
+     *
+     * @param query поисковая подстрока в описании операции
+     * @param type  фильтр типа операции: EXPENSE (только расход), INCOME (только приход) или ALL (все)
+     * @return ненулевой список карт данных, строго совместимый с JS-функцией filterByDescription()
+     */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> searchTransactionsByDescription(String query, String type) {
-        Locale ruLocale = Locale.forLanguageTag("ru-RU");
-        String q = (query == null) ? "" : query.trim().toLowerCase(ruLocale);
-        if (q.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd-MM-yyyy");
-        List<Transaction> all = transactionRepo.findAll();
-        all.sort(Comparator.comparing(Transaction::getDate).reversed()
-                .thenComparing(Transaction::getId, Comparator.reverseOrder()));
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Transaction tx : all) {
-            if (tx.getComment() == null || !tx.getComment().toLowerCase(ruLocale).contains(q)) {
-                continue;
-            }
-            boolean isIncome = tx.isIncome();
-            if ("INCOME".equalsIgnoreCase(type) && !isIncome) continue;
-            if ("EXPENSE".equalsIgnoreCase(type) && isIncome) continue;
-
-            // Пропускаем родительскую запись «Подотчет», если у неё нет родителя (чтобы не дублировать чеки)
-            if (!isIncome && tx.getExpenseCategory() != null
-                    && "Подотчет".equalsIgnoreCase(tx.getExpenseCategory().getName().trim())
-                    && tx.getParentTransaction() == null) {
-                continue;
+        try {
+            String cleanQuery = (query != null) ? query.trim() : "";
+            if (cleanQuery.isEmpty()) {
+                return List.of();
             }
 
-            String categoryName = isIncome
-                    ? (tx.getIncomeCategory() != null ? tx.getIncomeCategory().getName() : "—")
-                    : (tx.getExpenseCategory() != null ? tx.getExpenseCategoryDisplayName() : "Без категории");
+            String cleanType = (type != null) ? type.trim().toUpperCase(Locale.ROOT) : "EXPENSE";
 
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("date", tx.getDate().format(fmt));
-            row.put("type", isIncome ? "INCOME" : "EXPENSE");
-            row.put("typeTitle", isIncome ? "Приход" : "Расход");
-            row.put("paymentMethod", tx.getPaymentMethod() != null ? tx.getPaymentMethod().getTitle() : "—");
-            row.put("isNonCash", tx.getPaymentMethod() == PaymentMethod.NON_CASH);
-            row.put("category", categoryName);
-            row.put("comment", tx.getComment());
-            row.put("amount", tx.getAmount());
-            result.add(row);
+            // Единый SQL-запрос с JOIN справочников категорий прихода, расхода и родительских категорий
+            StringBuilder sql = new StringBuilder("""
+                    SELECT
+                        CASE
+                            WHEN typeof(t.date) = 'integer' THEN strftime('%d-%m-%Y', t.date / 1000, 'unixepoch', 'localtime')
+                            ELSE strftime('%d-%m-%Y', t.date)
+                        END AS date,
+                        CASE WHEN t.income = 1 THEN 'INCOME' ELSE 'EXPENSE' END AS type,
+                        CASE WHEN t.income = 1 THEN 'Приход' ELSE 'Расход' END AS typeTitle,
+                        CASE t.payment_method
+                            WHEN 'CASH' THEN 'Наличные'
+                            WHEN 'NON_CASH' THEN 'Безналичные'
+                            ELSE COALESCE(t.payment_method, '—')
+                        END AS paymentMethod,
+                        CASE WHEN t.payment_method = 'NON_CASH' THEN 1 ELSE 0 END AS isNonCash,
+                        CASE
+                            WHEN t.income = 1 THEN COALESCE(ic.name, '—')
+                            WHEN parent_ec.id IS NOT NULL THEN parent_ec.name || ' → ' || ec.name
+                            ELSE COALESCE(ec.name, 'Без категории')
+                        END AS category,
+                        COALESCE(t.comment, '') AS comment,
+                        t.amount AS amount
+                    FROM transactions t
+                    LEFT JOIN income_categories ic ON t.income_category_id = ic.id
+                    LEFT JOIN expense_categories ec ON t.category_id = ec.id
+                    LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
+                    WHERE COALESCE(t.opening_balance, 0) = 0
+                      AND NOT (t.income = 0 AND t.parent_id IS NULL AND LOWER(TRIM(COALESCE(ec.name, ''))) = 'подотчет')
+                    """);
+
+            List<Object> args = new ArrayList<>();
+
+            // Фильтр по виду операции (Только Расход / Только Приход / Приход и Расход)
+            if ("EXPENSE".equals(cleanType)) {
+                sql.append(" AND t.income = 0");
+            } else if ("INCOME".equals(cleanType)) {
+                sql.append(" AND t.income = 1");
+            }
+
+            // Поиск без учёта регистра по описанию операции
+            sql.append(" AND LOWER(COALESCE(t.comment, '')) LIKE ?");
+            args.add("%" + cleanQuery.toLowerCase(Locale.ROOT) + "%");
+            sql.append(" ORDER BY t.date DESC, t.id DESC");
+
+            List<Map<String, Object>> rawRows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
+
+            // Приводим целочисленный флаг SQLite (0/1) к булевому типу boolean для корректного JSON на фронтенде
+            for (Map<String, Object> row : rawRows) {
+                Object flag = row.get("isNonCash");
+                row.put("isNonCash", flag != null && ((Number) flag).intValue() == 1);
+            }
+            return rawRows;
+
+        } catch (Exception ex) {
+            serviceTools.log("Ошибка поиска по описанию ('" + query + "', type=" + type + "): " + ex.getMessage());
+            return List.of();
         }
-        return result;
     }
+
     /**
      * Формирует печатный пакет LimeReport (.lrd) по строковому идентификатору формы.
      * Выполняет полный SQL-запрос с учётом всех фильтров пользователя, дополняет каждую
@@ -857,6 +888,182 @@ public class ReportService {
                 List<Object> args = new ArrayList<>();
                 appendUserFilters(sql, args, userParams, true);
                 sql.append(" ORDER BY t.date DESC, t.id DESC");
+                yield jdbcTemplate.queryForList(sql.toString(), args.toArray());
+            }
+
+            case "expense_by_category" -> {
+                StringBuilder whereClause = new StringBuilder("""
+                        WHERE t.income = 0
+                          AND COALESCE(t.opening_balance, 0) = 0
+                        """);
+
+                List<Object> args = new ArrayList<>();
+                appendUserFilters(whereClause, args, userParams, true);
+
+                String sql = """
+                        WITH base AS (
+                            SELECT
+                                COALESCE(parent_ec.name, ec.name, 'Без категории') AS category_name,
+                                CASE WHEN parent_ec.id IS NOT NULL THEN ec.name ELSE '' END AS sub_category_name,
+                                SUM(CASE WHEN t.payment_method = 'CASH' THEN
+                                    CASE WHEN COALESCE(parent_ec.name, ec.name) = 'Подотчет'
+                                         THEN t.amount - COALESCE((SELECT SUM(c.amount) FROM transactions c WHERE c.parent_id = t.id AND c.income = 0), 0)
+                                         ELSE t.amount END
+                                ELSE 0 END) AS raw_cash,
+                                SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN
+                                    CASE WHEN COALESCE(parent_ec.name, ec.name) = 'Подотчет'
+                                         THEN t.amount - COALESCE((SELECT SUM(c.amount) FROM transactions c WHERE c.parent_id = t.id AND c.income = 0), 0)
+                                         ELSE t.amount END
+                                ELSE 0 END) AS raw_non_cash,
+                                SUM(
+                                    CASE WHEN COALESCE(parent_ec.name, ec.name) = 'Подотчет'
+                                         THEN t.amount - COALESCE((SELECT SUM(c.amount) FROM transactions c WHERE c.parent_id = t.id AND c.income = 0), 0)
+                                         ELSE t.amount END
+                                ) AS raw_amount
+                            FROM transactions t
+                            LEFT JOIN expense_categories ec ON t.category_id = ec.id
+                            LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
+                        """ + whereClause + """
+                            GROUP BY
+                                COALESCE(parent_ec.name, ec.name, 'Без категории'),
+                                CASE WHEN parent_ec.id IS NOT NULL THEN ec.name ELSE '' END
+                            HAVING ROUND(raw_amount, 2) > 0
+                        ),
+                        unioned AS (
+                            SELECT
+                                category_name,
+                                '' AS sub_category_name,
+                                CAST(ROUND(SUM(raw_cash), 0) AS INTEGER) AS cash_amount,
+                                CAST(ROUND(SUM(raw_non_cash), 0) AS INTEGER) AS non_cash_amount,
+                                CAST(ROUND(SUM(raw_amount), 0) AS INTEGER) AS amount,
+                                0 AS is_sub
+                            FROM base
+                            GROUP BY category_name
+                            UNION ALL
+                            SELECT
+                                category_name,
+                                sub_category_name,
+                                CAST(ROUND(raw_cash, 0) AS INTEGER) AS cash_amount,
+                                CAST(ROUND(raw_non_cash, 0) AS INTEGER) AS non_cash_amount,
+                                CAST(ROUND(raw_amount, 0) AS INTEGER) AS amount,
+                                1 AS is_sub
+                            FROM base
+                            WHERE sub_category_name <> ''
+                        )
+                        SELECT
+                            category_name,
+                            sub_category_name,
+                            cash_amount,
+                            non_cash_amount,
+                            amount,
+                            is_sub,
+                            SUM(CASE WHEN is_sub = 0 THEN cash_amount ELSE 0 END) OVER() AS totalCash,
+                            SUM(CASE WHEN is_sub = 0 THEN non_cash_amount ELSE 0 END) OVER() AS totalNonCash,
+                            SUM(CASE WHEN is_sub = 0 THEN amount ELSE 0 END) OVER() AS totalAmount
+                        FROM unioned
+                        ORDER BY
+                            CASE WHEN category_name = 'Подотчет' THEN 1 ELSE 0 END,
+                            category_name ASC,
+                            is_sub ASC,
+                            sub_category_name ASC
+                        """;
+
+                yield jdbcTemplate.queryForList(sql, args.toArray());
+            }
+
+            case "search_by_description" -> {
+                // Параметры поиска из 5-й карточки: поисковая строка (query) и тип операции (EXPENSE / INCOME / ALL)
+                String searchQuery = userParams.getOrDefault("query", "").trim();
+                String opType = userParams.getOrDefault("type", "EXPENSE").trim().toUpperCase(Locale.ROOT);
+
+                String typeTitle = switch (opType) {
+                    case "INCOME" -> "Только Приход";
+                    case "ALL" -> "Приход и Расход";
+                    default -> "Только Расход";
+                };
+                userParams.put("query", searchQuery);
+                userParams.put("operationTypeTitle", typeTitle);
+
+                StringBuilder sql = new StringBuilder("""
+                        SELECT
+                            t.id,
+                            CASE
+                                WHEN typeof(t.date) = 'integer' THEN strftime('%d.%m.%Y', t.date / 1000, 'unixepoch', 'localtime')
+                                ELSE strftime('%d.%m.%Y', t.date)
+                            END AS date,
+                            CASE WHEN t.income = 1 THEN 'Приход' ELSE 'Расход' END AS operation_type,
+                            CAST(ROUND(t.amount, 0) AS INTEGER) AS amount,
+                            COALESCE(t.comment, '') AS comment,
+                            CASE t.payment_method
+                                WHEN 'CASH' THEN 'нал. счет'
+                                WHEN 'NON_CASH' THEN 'безнал. счет'
+                                ELSE COALESCE(t.payment_method, '')
+                            END AS payment_method_name,
+                            CASE
+                                WHEN t.income = 1 THEN COALESCE(ic.name, '')
+                                ELSE COALESCE(parent_ec.name, ec.name, '')
+                            END AS category_name,
+                            CASE
+                                WHEN t.income = 0 AND parent_ec.id IS NOT NULL THEN ec.name
+                                ELSE ''
+                            END AS sub_category_name,
+                            COALESCE(p.name, '') AS project_name,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalCash,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalNonCash,
+                            CAST(ROUND(SUM(t.amount) OVER(), 0) AS INTEGER) AS totalAmount
+                        FROM transactions t
+                        LEFT JOIN income_categories ic ON t.income_category_id = ic.id
+                        LEFT JOIN expense_categories ec ON t.category_id = ec.id
+                        LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
+                        LEFT JOIN projects p ON t.project_id = p.id
+                        WHERE COALESCE(t.opening_balance, 0) = 0
+                          AND NOT (t.income = 0 AND t.parent_id IS NULL AND LOWER(TRIM(COALESCE(ec.name, ''))) = 'подотчет')
+                        """);
+
+                List<Object> args = new ArrayList<>();
+                if ("EXPENSE".equals(opType)) {
+                    sql.append(" AND t.income = 0");
+                } else if ("INCOME".equals(opType)) {
+                    sql.append(" AND t.income = 1");
+                }
+
+                if (!searchQuery.isEmpty()) {
+                    sql.append(" AND LOWER(COALESCE(t.comment, '')) LIKE ?");
+                    args.add("%" + searchQuery.toLowerCase(Locale.ROOT) + "%");
+                }
+
+                sql.append(" ORDER BY t.date DESC, t.id DESC");
+                yield jdbcTemplate.queryForList(sql.toString(), args.toArray());
+            }
+
+            case "expense_by_project" -> {
+                // Сводный SQL-запрос расходов по проектам за период с целыми суммами
+                StringBuilder sql = new StringBuilder("""
+                        SELECT
+                            COALESCE(p.name, 'Без проекта') AS project_name,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END), 0) AS INTEGER) AS cash_amount,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END), 0) AS INTEGER) AS non_cash_amount,
+                            CAST(ROUND(SUM(t.amount), 0) AS INTEGER) AS amount,
+                            CAST(ROUND(SUM(SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END)) OVER(), 0) AS INTEGER) AS totalCash,
+                            CAST(ROUND(SUM(SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END)) OVER(), 0) AS INTEGER) AS totalNonCash,
+                            CAST(ROUND(SUM(SUM(t.amount)) OVER(), 0) AS INTEGER) AS totalAmount
+                        FROM transactions t
+                        LEFT JOIN projects p ON t.project_id = p.id
+                        WHERE t.income = 0
+                          AND COALESCE(t.opening_balance, 0) = 0
+                          AND t.parent_id IS NULL
+                          AND t.project_id IS NOT NULL
+                        """);
+
+                List<Object> args = new ArrayList<>();
+                // Применяем все пользовательские фильтры (даты, счёт, конкретный проект)
+                appendUserFilters(sql, args, userParams, false);
+
+                sql.append("""
+                         GROUP BY COALESCE(p.name, 'Без проекта')
+                         ORDER BY project_name ASC
+                        """);
+
                 yield jdbcTemplate.queryForList(sql.toString(), args.toArray());
             }
 
