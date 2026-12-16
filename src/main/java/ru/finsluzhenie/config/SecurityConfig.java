@@ -5,7 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.authentication.BadCredentialsException;
+//import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -19,8 +19,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
-import ru.finsluzhenie.service.CustomUserDetailsService;
 import org.springframework.beans.factory.annotation.Value;
+import ru.finsluzhenie.service.CustomUserDetailsService;
 
 import java.io.IOException;
 
@@ -90,15 +90,17 @@ public class SecurityConfig {
         http
                 .userDetailsService(customUserDetailsService)
                 .authorizeHttpRequests(auth -> auth
+
                         // Публичные ресурсы: страница входа, статика и файлы PWA (манифест, Service Worker, офлайн-страница)
                         .requestMatchers(
                                 "/login", "/error",
                                 "/css/**", "/js/**", "/images/**",
-                                "/favicon.png", "/manifest.json", "/sw.js", "/offline.html", "/icon-192.png", "/icon-512.png"
+                                "/favicon.png", "/manifest.json", "/sw.js", "/offline.html",
+                                "/icon-192.png", "/icon-512.png", "/lrd_logo.png", "/lrd_setup.zip"
                         ).permitAll()
 
                         // Маршруты на чтение, доступные обеим ролям (Кассиру и Пользователю отчётов)
-                        .requestMatchers(HttpMethod.GET, "/", "/advance/*", "/reports/**").hasAnyRole("CASHIER", "REPORTER")
+                        .requestMatchers(HttpMethod.GET, "/", "/advance/*", "/reports", "/budget", "/reports/**", "/api/reports/**").hasAnyRole("CASHIER", "REPORTER")
                         // Персональные настройки интерфейса (ширина колонок журнала для каждого пользователя и устройства)
                         .requestMatchers("/api/ui/**").hasAnyRole("CASHIER", "REPORTER")
 

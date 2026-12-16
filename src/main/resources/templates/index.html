@@ -10,12 +10,12 @@
 <div th:replace="~{fragments/navbar :: navbar('journal')}"></div>
 
 <div class="container">
-    <!-- плашки уведомлений об успешном восстановлении или ошибке -->
-    <div th:if="${serviceSuccess}" style="background:#dcfce7; border:1px solid #86efac; color:#166534; padding:12px 16px; border-radius:8px; margin-bottom:16px; font-weight:500;">
-        ✅ <span th:text="${serviceSuccess}"></span>
-    </div>
-    <div th:if="${serviceError}" style="background:#fee2e2; border:1px solid #fca5a5; color:#991b1b; padding:12px 16px; border-radius:8px; margin-bottom:16px; font-weight:500;">
-        ❌ <span th:text="${serviceError}"></span>
+
+    <!-- Плашки уведомлений -->
+    <div th:if="${errorMsg}" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;" th:text="${errorMsg}"></div>
+    <div th:if="${successMsg}" style="background:#dcfce7; color:#15803d; border:1px solid #4ade80; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;" th:text="${successMsg}"></div>
+    <div th:if="${param.fileMissing}" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;">
+        ❌ Запрошенный файл пока не загружен на сервер или страница не найдена.
     </div>
     <!--  -->
     <div th:if="${errorMsg}" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;" th:text="${errorMsg}"></div>
@@ -359,38 +359,40 @@
         </div>
     </div>
 
-    <!-- Кнопки Закрытие периода, Управление пользователями, Резервное копирование, Лог и Сервис -->
-    <div th:if="${#authorization.expression('hasRole(''CASHIER'')')}"
-         style="display:flex; justify-content:flex-end; align-items:center; gap:4px; margin-top:10px;">
+    <!-- Кнопки Закрытие периода, Управление пользователями, Резервное копирование, Лог, Сервис и скачивание LimeReport -->
+    <div style="display:flex; justify-content:flex-end; align-items:center; gap:4px; margin-top:10px;">
 
-        <button type="button"
-                onclick="document.getElementById('periodClosingModal').style.display='flex'"
-                th:title="${!#lists.isEmpty(closedPeriods) ? 'Закрытые периоды (активно: ' + #lists.size(closedPeriods) + ')' : 'Закрытие периодов (нет закрытых интервалов)'}"
-                style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
-                onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">
-            <span th:text="${!#lists.isEmpty(closedPeriods) ? '🔒' : '🔓'}">🔓</span>
-        </button>
+        <!-- Служебные кнопки (только для Кассира) -->
+        <th:block th:if="${#authorization.expression('hasRole(''CASHIER'')')}">
+            <button type="button"
+                    onclick="document.getElementById('periodClosingModal').style.display='flex'"
+                    th:title="${!#lists.isEmpty(closedPeriods) ? 'Закрытые периоды (активно: ' + #lists.size(closedPeriods) + ')' : 'Закрытие периодов (нет закрытых интервалов)'}"
+                    style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                    onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">
+                <span th:text="${!#lists.isEmpty(closedPeriods) ? '🔒' : '🔓'}">🔓</span>
+            </button>
 
-        <button type="button"
-                onclick="document.getElementById('usersModal').style.display='flex'"
-                title="Управление пользователями"
-                style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
-                onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">👥</button>
-        <button type="button"
-                onclick="document.getElementById('backupModal').style.display='flex'"
-                title="Резервное копирование и восстановление БД"
-                style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
-                onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">💾</button>
-        <button type="button" onclick="openLogsModal()"
-                title="Просмотр последних 20 записей лога"
-                style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
-                onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">👁</button>
-        <button type="button" onclick="document.getElementById('serviceModal').style.display='flex'; initDbViewerTables();"
-                title="Сервис"
-                style="background:transparent; border:none; font-size:20px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
-                onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">⚙</button>
+            <button type="button"
+                    onclick="document.getElementById('usersModal').style.display='flex'"
+                    title="Управление пользователями"
+                    style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                    onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">👥</button>
+            <button type="button"
+                    onclick="document.getElementById('backupModal').style.display='flex'"
+                    title="Резервное копирование и восстановление БД"
+                    style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                    onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">💾</button>
+            <button type="button" onclick="openLogsModal()"
+                    title="Просмотр последних 20 записей лога"
+                    style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                    onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">👁</button>
+            <button type="button" onclick="document.getElementById('serviceModal').style.display='flex'; initDbViewerTables();"
+                    title="Сервис"
+                    style="background:transparent; border:none; font-size:20px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                    onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">⚙</button>
+        </th:block>
 
-        <!-- Кнопка скачивания внешнего просмотрщика LimeReport внизу главной страницы -->
+        <!-- Кнопка скачивания внешнего просмотрщика LimeReport (доступна всем, включая режим просмотра) -->
         <a th:href="@{/lrd_setup.zip}"
            download="lrd_setup.zip"
            title="Скачать просмотрщик отчётов LimeReport (lrd_setup.zip)"
@@ -400,6 +402,7 @@
         </a>
 
     </div>
+
 
 </div>
 
