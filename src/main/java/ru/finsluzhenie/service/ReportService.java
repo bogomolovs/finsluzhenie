@@ -3,7 +3,9 @@ package ru.finsluzhenie.service;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import ru.finsluzhenie.config.ServiceTools;
 import ru.finsluzhenie.model.ExpenseCategory;
 import ru.finsluzhenie.model.PaymentMethod;
 import ru.finsluzhenie.model.Transaction;
@@ -35,7 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReportService {
 
-    // Итоговые данные отчёта за выбранный период
+    /**
+     * Итоговые агрегированные данные отчёта за выбранный период.
+     */
     public record ReportData(
             LocalDate start,
             LocalDate end,
@@ -99,9 +103,17 @@ public class ReportService {
     private final TransactionRepository transactionRepo;
     private final ExpenseCategoryRepository categoryRepo;
 
-    public ReportService(TransactionRepository transactionRepo, ExpenseCategoryRepository categoryRepo) {
+    private final JdbcTemplate jdbcTemplate;
+    private final UniversalLimeReportService universalLimeReportService;
+    private final ServiceTools serviceTools;
+
+    public ReportService(TransactionRepository transactionRepo, ExpenseCategoryRepository categoryRepo, JdbcTemplate jdbcTemplate, UniversalLimeReportService universalLimeReportService, ServiceTools serviceTools ) {
         this.transactionRepo = transactionRepo;
         this.categoryRepo = categoryRepo;
+
+        this.jdbcTemplate = jdbcTemplate;
+        this.universalLimeReportService = universalLimeReportService;
+        this.serviceTools = serviceTools;
     }
 
     /**
@@ -700,5 +712,239 @@ public class ReportService {
         }
         return result;
     }
+    /**
+     * Формирует печатный пакет LimeReport (.lrd) по строковому идентификатору формы.
+     * Выполняет полный SQL-запрос с учётом всех фильтров пользователя, дополняет каждую
+     * полученную строку пользовательскими параметрами в {@link UniversalLimeReportService.ObjectOfUnification}
+     * и передаёт готовый набор данных в {@link UniversalLimeReportService#buildLrd}.
+     *
+     * @param formName         имя шаблона в папке src/main/resources/reports/ (без расширения .xml)
+     * @param rawRequestParams все параметры HTTP-запроса, пришедшие со страницы отчётов
+     * @return ненулевой массив байтов готового пакета .lrd
+     * @throws IOException при ошибке чтения шаблона или упаковки ZIP-архива
+     */
+    public byte[] prepareAndBuildLimeReport(String formName,
+                                            Map<String, String> rawRequestParams) throws IOException {
+        try {
+            if (formName == null || !formName.matches("^[a-zA-Z0-9_-]+$")) {
+                throw new IllegalArgumentException("Некорректное имя формы отчёта: " + formName);
+            }
+
+            // 1. Отбираем только пользовательские параметры (исключая системные поля формы)
+            Set<String> systemParams = Set.of("_csrf", "formName", "templateName");
+            Map<String, String> userParams = new LinkedHashMap<>();
+            if (rawRequestParams != null) {
+                for (Map.Entry<String, String> entry : rawRequestParams.entrySet()) {
+                    if (entry.getKey() != null && !systemParams.contains(entry.getKey())) {
+                        userParams.put(entry.getKey(), Objects.requireNonNullElse(entry.getValue(), ""));
+                    }
+                }
+            }
+
+            // 2. Получаем строки данных из БД с учётом всех условий пользователя
+            List<Map<String, Object>> dbRows = executeReportQuery(formName, userParams);
+
+            // 3. Объединяем каждую строку БД с пользовательскими параметрами (ObjectOfUnification)
+            List<Map<String, Object>> unifiedRows = new ArrayList<>(dbRows.size());
+            for (Map<String, Object> dbRow : dbRows) {
+                Map<String, Object> unifiedRow = new LinkedHashMap<>(dbRow);
+                unifiedRow.putAll(userParams);
+                unifiedRows.add(unifiedRow);
+            }
+
+            String mainTableName = universalLimeReportService.resolveTableName(Transaction.class);
+            var unification = new UniversalLimeReportService.ObjectOfUnification(mainTableName, unifiedRows);
+
+            // 4. Передаём готовый набор строк в универсальный упаковщик
+            return universalLimeReportService.buildLrd(formName, unification);
+
+        } catch (Exception ex) {
+            serviceTools.log("Ошибка подготовки отчёта LimeReport ('" + formName + "'): " + ex.getMessage());
+            throw ex;
+        }
+    }
+    /**
+     * Выполняет полный SQL-запрос к базе данных с учётом всех фильтров пользователя,
+     * форматированием дат, русским названием счёта и расчётом целых итогов средствами SQLite.
+     *
+     * @param formName   идентификатор печатной формы
+     * @param userParams очищенные пользовательские параметры фильтрации со страницы
+     * @return ненулевой список строк результата для объединения в ObjectOfUnification
+     */
+    private List<Map<String, Object>> executeReportQuery(String formName, Map<String, String> userParams) {
+        DateTimeFormatter ruFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+        return switch (formName) {
+            case "monthly_opening_balances" -> {
+                String yearStr = userParams.getOrDefault("balanceYear", "").trim();
+                int year = !yearStr.isEmpty() ? Integer.parseInt(yearStr) : LocalDate.now().getYear();
+                userParams.put("balanceYear", String.valueOf(year));
+
+                var balanceRows = buildMonthlyBalances(year);
+                List<Map<String, Object>> rows = new ArrayList<>(balanceRows.size());
+                for (var r : balanceRows) {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    map.put("monthName", r.monthName());
+                    map.put("date", r.date().format(ruFmt));
+                    map.put("cashBalance", r.isFuture() ? "" : r.cash().setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
+                    map.put("nonCashBalance", r.isFuture() ? "" : r.nonCash().setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
+                    map.put("totalBalance", r.isFuture() ? "" : r.total().setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
+                    rows.add(map);
+                }
+                yield rows;
+            }
+
+            case "income_statement" -> {
+                StringBuilder sql = new StringBuilder("""
+                        SELECT
+                            t.id,
+                            CASE
+                                WHEN typeof(t.date) = 'integer' THEN strftime('%d.%m.%Y', t.date / 1000, 'unixepoch', 'localtime')
+                                ELSE strftime('%d.%m.%Y', t.date)
+                            END AS date,
+                            CAST(ROUND(t.amount, 0) AS INTEGER) AS amount,
+                            COALESCE(t.comment, '') AS comment,
+                            CASE t.payment_method
+                                WHEN 'CASH' THEN 'нал. счет'
+                                WHEN 'NON_CASH' THEN 'безнал. счет'
+                                ELSE COALESCE(t.payment_method, '')
+                            END AS payment_method_name,
+                            COALESCE(ic.name, '') AS income_category_name,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalCash,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalNonCash,
+                            CAST(ROUND(SUM(t.amount) OVER(), 0) AS INTEGER) AS totalAmount
+                        FROM transactions t
+                        LEFT JOIN income_categories ic ON t.income_category_id = ic.id
+                        WHERE t.income = 1
+                          AND COALESCE(t.opening_balance, 0) = 0
+                          AND t.parent_id IS NULL
+                        """);
+                List<Object> args = new ArrayList<>();
+                appendUserFilters(sql, args, userParams, false);
+                sql.append(" ORDER BY t.date DESC, t.id DESC");
+                yield jdbcTemplate.queryForList(sql.toString(), args.toArray());
+            }
+
+            case "expense_statement" -> {
+                StringBuilder sql = new StringBuilder("""
+                        SELECT
+                            t.id,
+                            CASE
+                                WHEN typeof(t.date) = 'integer' THEN strftime('%d.%m.%Y', t.date / 1000, 'unixepoch', 'localtime')
+                                ELSE strftime('%d.%m.%Y', t.date)
+                            END AS date,
+                            CAST(ROUND(t.amount, 0) AS INTEGER) AS amount,
+                            COALESCE(t.comment, '') AS comment,
+                            CASE t.payment_method
+                                WHEN 'CASH' THEN 'нал. счет'
+                                WHEN 'NON_CASH' THEN 'безнал. счет'
+                                ELSE COALESCE(t.payment_method, '')
+                            END AS payment_method_name,
+                            COALESCE(parent_ec.name, ec.name, '') AS category_name,
+                            CASE WHEN parent_ec.id IS NOT NULL THEN ec.name ELSE '' END AS sub_category_name,
+                            COALESCE(p.name, '') AS project_name,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalCash,
+                            CAST(ROUND(SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END) OVER(), 0) AS INTEGER) AS totalNonCash,
+                            CAST(ROUND(SUM(t.amount) OVER(), 0) AS INTEGER) AS totalAmount
+                        FROM transactions t
+                        LEFT JOIN expense_categories ec ON t.category_id = ec.id
+                        LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
+                        LEFT JOIN projects p ON t.project_id = p.id
+                        WHERE t.income = 0
+                          AND COALESCE(t.opening_balance, 0) = 0
+                          AND t.parent_id IS NULL
+                        """);
+                List<Object> args = new ArrayList<>();
+                appendUserFilters(sql, args, userParams, true);
+                sql.append(" ORDER BY t.date DESC, t.id DESC");
+                yield jdbcTemplate.queryForList(sql.toString(), args.toArray());
+            }
+
+            default -> throw new IllegalArgumentException("Неизвестный шаблон отчёта: " + formName);
+        };
+    }
+
+    /**
+     * Добавляет в SQL-запрос условия фильтрации по всем параметрам, переданным пользователем.
+     */
+    /**
+     * Добавляет в SQL-запрос условия фильтрации по всем параметрам, переданным пользователем со страницы.
+     * Поддерживает как числовой формат хранения дат Hibernate (Unix timestamp в мс),
+     * так и строковый формат SQLite ('YYYY-MM-DD').
+     *
+     * @param sql                    построитель текста SQL-запроса (алиас основной таблицы — 't')
+     * @param args                   список позиционных параметров для PreparedStatement
+     * @param userParams             карта пользовательских параметров со страницы
+     * @param hasExpenseCategoryJoin признак наличия JOIN с таблицей expense_categories (алиас 'ec')
+     */
+    private void appendUserFilters(StringBuilder sql,
+                                   List<Object> args,
+                                   Map<String, String> userParams,
+                                   boolean hasExpenseCategoryJoin) {
+        LocalDate now = LocalDate.now();
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+
+        // 1. Дата начала периода (по умолчанию — 1-е число текущего месяца)
+        String startDateStr = userParams.getOrDefault("startDate", "").trim();
+        LocalDate startLocal = !startDateStr.isEmpty()
+                ? LocalDate.parse(startDateStr)
+                : now.withDayOfMonth(1);
+        userParams.put("startDate", startLocal.toString());
+
+        long startMillis = startLocal.atStartOfDay(zone).toInstant().toEpochMilli();
+        sql.append(" AND ((typeof(t.date) = 'integer' AND t.date >= ?) OR (typeof(t.date) = 'text' AND t.date >= ?))");
+        args.add(startMillis);
+        args.add(startLocal.toString());
+
+        // 2. Дата окончания периода (по умолчанию — последний день текущего месяца)
+        String endDateStr = userParams.getOrDefault("endDate", "").trim();
+        LocalDate endLocal = !endDateStr.isEmpty()
+                ? LocalDate.parse(endDateStr)
+                : now.withDayOfMonth(now.lengthOfMonth());
+        userParams.put("endDate", endLocal.toString());
+
+        long endMillis = endLocal.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1;
+        sql.append(" AND ((typeof(t.date) = 'integer' AND t.date <= ?) OR (typeof(t.date) = 'text' AND t.date <= ?))");
+        args.add(endMillis);
+        args.add(endLocal.toString());
+
+        // 3. Фильтр по счёту / способу оплаты (CASH / NON_CASH)
+        String paymentMethod = userParams.getOrDefault("paymentMethod", "").trim();
+        if (!paymentMethod.isEmpty()) {
+            sql.append(" AND t.payment_method = ?");
+            args.add(paymentMethod);
+        }
+
+        // 4. Фильтр по категории прихода
+        String incomeCategoryId = userParams.getOrDefault("incomeCategoryId", "").trim();
+        if (!incomeCategoryId.isEmpty()) {
+            sql.append(" AND t.income_category_id = ?");
+            args.add(Long.parseLong(incomeCategoryId));
+        }
+
+        // 5. Фильтр по категории расхода (включая все вложенные подкатегории)
+        String categoryId = userParams.getOrDefault("categoryId", "").trim();
+        if (!categoryId.isEmpty() && hasExpenseCategoryJoin) {
+            long catId = Long.parseLong(categoryId);
+            sql.append(" AND (t.category_id = ? OR ec.parent_id = ?)");
+            args.add(catId);
+            args.add(catId);
+        }
+
+        // 6. Фильтр по проекту
+        String projectId = userParams.getOrDefault("projectId", "").trim();
+        if (!projectId.isEmpty()) {
+            sql.append(" AND t.project_id = ?");
+            args.add(Long.parseLong(projectId));
+        }
+
+        // 7. Фильтр по текстовому описанию (комментарию)
+        String comment = userParams.getOrDefault("comment", "").trim();
+        if (!comment.isEmpty()) {
+            sql.append(" AND LOWER(COALESCE(t.comment, '')) LIKE ?");
+            args.add("%" + comment.toLowerCase(Locale.ROOT) + "%");
+        }
+    }
+
 
 }

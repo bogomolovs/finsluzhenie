@@ -8,13 +8,17 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+
 import ru.finsluzhenie.model.PaymentMethod;
 import ru.finsluzhenie.service.ReportService;
+import ru.finsluzhenie.service.UniversalLimeReportService;
 
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+
+
 
 /**
  * Веб-контроллер аналитики, управленческих отчётов и экспорта документов.
@@ -127,16 +131,29 @@ public class ReportController {
     }
 
     /**
-     * Формирует и отдаёт готовый пакет отчёта .lrd с остатками на начало месяца для LimeReport.
+     * ЕДИНЫЙ обработчик формирования печатных пакетов LimeReport (.lrd) для всех отчётов.
+     * Принимает строковый идентификатор печатной формы (formName) и все пользовательские параметры
+     * фильтрации со страницы, делегируя сборку SQL-запроса, генерацию data.xml и упаковку
+     * с шаблоном report.xml единому сервису {@link UniversalLimeReportService}.
+     *
+     * @param formName  строковый идентификатор печатной формы (имя шаблона в resources/reports/)
+     * @param allParams карта всех параметров запроса, переданных со страницы
+     * @return HTTP-ответ с готовым архивом .lrd для скачивания
+     * @throws IOException при ошибке чтения шаблона или упаковки ZIP-архива
      */
-    @GetMapping("/reports/limereport-balances")
-    public ResponseEntity<byte[]> exportLimeReportBalances(@RequestParam(required = false) Integer balanceYear) throws IOException {
-        byte[] bytes = reportService.generateLimeReportBalancesLrd(balanceYear);
+    @GetMapping("/reports/limereport")
+    public ResponseEntity<byte[]> exportLimeReport(
+            @RequestParam String formName,
+            @RequestParam Map<String, String> allParams) throws IOException {
+
+        byte[] bytes = reportService.prepareAndBuildLimeReport(formName, allParams);
+
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"form.lrd\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + formName + ".lrd\"")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(bytes);
     }
+
     /**
      * Глобальный поиск операций (прихода и расхода) по описанию без ограничения по датам.
      */
@@ -147,5 +164,4 @@ public class ReportController {
             @RequestParam(defaultValue = "EXPENSE") String type) {
         return ResponseEntity.ok(reportService.searchTransactionsByDescription(query, type));
     }
-
 }
