@@ -33,4 +33,33 @@ public class GlobalNotFoundHandler {
         serviceTools.log("Запрошен отсутствующий файл или страница (404): " + uri);
         return "redirect:/?fileMissing=true";
     }
+    /**
+     * Глобальный перехватчик любых необработанных исключений (ошибки 500).
+     * Гарантирует запись точной причины сбоя и места возникновения в {@link ServiceTools#log}
+     * и возвращает пользователя на предыдущую или главную страницу с понятным сообщением.
+     *
+     * @param ex      перехваченное исключение
+     * @param request текущий HTTP-запрос
+     * @return редирект на страницу, с которой пришёл запрос (или на главную)
+     */
+    @ExceptionHandler(Exception.class)
+    public String handleInternalError(Exception ex,
+                                      HttpServletRequest request,
+                                      org.springframework.web.servlet.mvc.support.RedirectAttributes redirectAttributes) {
+        String uri = (request != null && request.getRequestURI() != null)
+                ? request.getRequestURI()
+                : "неизвестный URL";
+
+        Throwable rootCause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(ex);
+        String details = (rootCause != null && rootCause.getMessage() != null)
+                ? rootCause.getMessage()
+                : ex.getMessage();
+
+        serviceTools.log("Внутренняя ошибка (500) на " + uri + ": " + ex.getClass().getSimpleName() + " — " + details);
+
+        redirectAttributes.addFlashAttribute("errorMsg", "❌ Ошибка выполнения операции: " + details);
+        String referer = (request != null) ? request.getHeader("Referer") : null;
+        return (referer != null && !referer.isBlank()) ? "redirect:" + referer : "redirect:/";
+    }
+
 }

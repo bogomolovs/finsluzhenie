@@ -212,7 +212,7 @@ public class CategoryService {
             if (!parent.isRootCategory()) {
                 throw new IllegalArgumentException("Подкатегорию можно привязать только к категории 1-го уровня!");
             }
-            Optional<ExpenseCategory> existingOpt = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(parentId, cleanName);
+            Optional<ExpenseCategory> existingOpt = expenseCategoryRepo.findByParent_IdAndNameIgnoreCase(parentId, cleanName);
             if (existingOpt.isPresent()) {
                 ExpenseCategory existing = existingOpt.get();
                 if (!existing.isActive()) {
@@ -255,7 +255,8 @@ public class CategoryService {
 
         if (pastOpsCount == 0) {
             // Операций за прошлые годы нет — просто меняем родителя у текущей подкатегории
-            Optional<ExpenseCategory> duplicateInTarget = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(targetParentId, sub.getName());
+            Optional<ExpenseCategory> duplicateInTarget = expenseCategoryRepo.findByParent_IdAndNameIgnoreCase(targetParentId, sub.getName());
+
             if (duplicateInTarget.isPresent()) {
                 ExpenseCategory targetSub = duplicateInTarget.get();
                 targetSub.setActive(true);
@@ -270,7 +271,8 @@ public class CategoryService {
             }
         } else {
             // Есть операции в прошлых годах: сохраняем старую подкатегорию в архиве для истории прошлых лет
-            ExpenseCategory targetSub = expenseCategoryRepo.findByParentIdAndNameIgnoreCase(targetParentId, sub.getName())
+            ExpenseCategory targetSub = expenseCategoryRepo.findByParent_IdAndNameIgnoreCase(targetParentId, sub.getName())
+
                     .orElseGet(() -> new ExpenseCategory(sub.getName(), newParent));
             targetSub.setActive(true);
             targetSub = expenseCategoryRepo.save(targetSub);

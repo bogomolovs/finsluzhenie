@@ -23,7 +23,8 @@ public interface ExpenseCategoryRepository extends JpaRepository<ExpenseCategory
     Optional<ExpenseCategory> findByParentIsNullAndNameIgnoreCase(String name);
 
     // Поиск подкатегории по имени внутри конкретной родительской категории
-    Optional<ExpenseCategory> findByParentIdAndNameIgnoreCase(Long parentId, String name);
+    Optional<ExpenseCategory> findByParent_IdAndNameIgnoreCase(Long parentId, String name);
+
 
     Optional<ExpenseCategory> findByNameIgnoreCase(String name);
 }
