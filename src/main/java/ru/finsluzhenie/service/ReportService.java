@@ -50,6 +50,7 @@ public class ReportService {
             BigDecimal totalIncomeCash,
             BigDecimal totalIncomeNonCash,
             BigDecimal totalIncome,
+            List<CategoryReportRow> hierarchicalIncomeByCategory,
             BigDecimal totalExpense,
             BigDecimal totalProjectExpense,
             Map<String, BigDecimal> expenseByCategory,
@@ -274,9 +275,49 @@ public class ReportService {
         incomes.sort(descByDate);
         expenses.sort(descByDate);
 
+        // ==================== ИЕРАРХИЧЕСКАЯ ГРУППИРОВКА ПРИХОДОВ ПО КАТЕГОРИЯМ И ПОДКАТЕГОРИЯМ ====================
+        java.text.Collator ruCollator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru-RU"));
+        ruCollator.setStrength(java.text.Collator.PRIMARY);
+
+        Map<String, BigDecimal> incomeRootTotals = new TreeMap<>(ruCollator);
+        Map<String, Map<String, BigDecimal>> incomeChildrenByRoot = new TreeMap<>(ruCollator);
+
+        for (Transaction inc : incomes) {
+            String fullKey = (inc.getIncomeCategory() != null) ? inc.getIncomeCategoryDisplayName() : "Без категории";
+            BigDecimal val = inc.getAmount();
+
+            if (fullKey.contains(" → ")) {
+                String[] parts = fullKey.split(" → ", 2);
+                String rootName = parts[0].trim();
+                String subName = parts[1].trim();
+                incomeRootTotals.put(rootName, incomeRootTotals.getOrDefault(rootName, BigDecimal.ZERO).add(val));
+                incomeChildrenByRoot.computeIfAbsent(rootName, k -> new TreeMap<>(ruCollator))
+                        .put(subName, incomeChildrenByRoot.get(rootName).getOrDefault(subName, BigDecimal.ZERO).add(val));
+            } else {
+                incomeRootTotals.put(fullKey, incomeRootTotals.getOrDefault(fullKey, BigDecimal.ZERO).add(val));
+            }
+        }
+
+        List<CategoryReportRow> hierarchicalIncomeRows = new ArrayList<>();
+        for (Map.Entry<String, BigDecimal> rootEntry : incomeRootTotals.entrySet()) {
+            String rootName = rootEntry.getKey();
+            BigDecimal rootSum = rootEntry.getValue();
+            Map<String, BigDecimal> subs = incomeChildrenByRoot.get(rootName);
+            boolean hasSubs = (subs != null && !subs.isEmpty());
+
+            hierarchicalIncomeRows.add(new CategoryReportRow(rootName, rootName, rootSum, false, hasSubs));
+            if (hasSubs) {
+                for (Map.Entry<String, BigDecimal> subEntry : subs.entrySet()) {
+                    String fullKey = rootName + " → " + subEntry.getKey();
+                    hierarchicalIncomeRows.add(new CategoryReportRow(subEntry.getKey(), fullKey, subEntry.getValue(), true, false));
+                }
+            }
+        }
+
+
+
         // ==================== ИЕРАРХИЧЕСКАЯ ГРУППИРОВКА И СОРТИРОВКА ПО АЛФАВИТУ ДЛЯ БЛОКА 3 ====================
         // Для буквы ё - new TreeMap<>(ruCollator);
-        java.text.Collator ruCollator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("ru-RU"));
         ruCollator.setStrength(java.text.Collator.PRIMARY);
 
         Map<String, BigDecimal> rootTotals = new TreeMap<>(ruCollator);
@@ -330,6 +371,7 @@ public class ReportService {
                 totalIncomeCash,
                 totalIncomeNonCash,
                 totalIncomeCash.add(totalIncomeNonCash),
+                hierarchicalIncomeRows,
                 totalExpense,
                 totalProjectExpense,
                 expenseByCategory,
@@ -461,6 +503,7 @@ public class ReportService {
      */
     public ExportFile generateExcelReport(LocalDate startDate, LocalDate endDate,
                                           PaymentMethod paymentMethod, Long categoryId, String section) throws IOException {
+
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd-MM-yyyy");
         ReportData data = buildReportData(startDate, endDate, paymentMethod, categoryId);
         String fileName = "FinSluzhenie_" + data.start().format(fmt) + "_" + data.end().format(fmt) + ".xlsx";
@@ -499,7 +542,7 @@ public class ReportService {
                     Row r = sheet.createRow(rowIdx++);
                     r.createCell(0).setCellValue(inc.getDate().format(fmt));
                     r.createCell(1).setCellValue(inc.getPaymentMethod().getTitle());
-                    r.createCell(2).setCellValue(inc.getIncomeCategory() != null ? inc.getIncomeCategory().getName() : "—");
+                    r.createCell(2).setCellValue(inc.getIncomeCategoryDisplayName());
                     r.createCell(3).setCellValue(inc.getComment() != null ? inc.getComment() : "");
                     r.createCell(4).setCellValue(inc.getAmount().doubleValue());
                 }
@@ -684,7 +727,6 @@ public class ReportService {
 
             String cleanType = (type != null) ? type.trim().toUpperCase(Locale.ROOT) : "EXPENSE";
 
-            // Единый SQL-запрос с JOIN справочников категорий прихода, расхода и родительских категорий
             StringBuilder sql = new StringBuilder("""
                     SELECT
                         CASE
@@ -711,29 +753,34 @@ public class ReportService {
                     LEFT JOIN expense_categories ec ON t.category_id = ec.id
                     LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
                     WHERE COALESCE(t.opening_balance, 0) = 0
-                      AND NOT (t.income = 0 AND t.parent_id IS NULL AND LOWER(TRIM(COALESCE(ec.name, ''))) = 'подотчет')
+                      AND NOT (t.income = 0 AND t.parent_id IS NULL AND TRIM(COALESCE(ec.name, '')) IN ('Подотчет', 'подотчет'))
                     """);
 
             List<Object> args = new ArrayList<>();
 
-            // Фильтр по виду операции (Только Расход / Только Приход / Приход и Расход)
             if ("EXPENSE".equals(cleanType)) {
                 sql.append(" AND t.income = 0");
             } else if ("INCOME".equals(cleanType)) {
                 sql.append(" AND t.income = 1");
             }
 
-            // Поиск без учёта регистра по описанию операции
-            sql.append(" AND LOWER(COALESCE(t.comment, '')) LIKE ?");
-            args.add("%" + cleanQuery.toLowerCase(Locale.ROOT) + "%");
+            // Готовим варианты регистра для кириллицы (т.к. LOWER() в SQLite не работает с русскими буквами)
+            String lower = cleanQuery.toLowerCase(Locale.ROOT);
+            String capitalized = lower.substring(0, 1).toUpperCase(Locale.ROOT) + lower.substring(1);
+            String upper = cleanQuery.toUpperCase(Locale.ROOT);
+
+            sql.append(" AND (COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ?)");
+            args.add("%" + cleanQuery + "%");
+            args.add("%" + lower + "%");
+            args.add("%" + capitalized + "%");
+            args.add("%" + upper + "%");
+
             sql.append(" ORDER BY t.date DESC, t.id DESC");
 
             List<Map<String, Object>> rawRows = jdbcTemplate.queryForList(sql.toString(), args.toArray());
 
-            // Приводим целочисленный флаг SQLite (0/1) к булевому типу boolean для корректного JSON на фронтенде
             for (Map<String, Object> row : rawRows) {
-                Object flag = row.get("isNonCash");
-                row.put("isNonCash", flag != null && ((Number) flag).intValue() == 1);
+                row.compute("isNonCash", (k, flag) -> flag != null && ((Number) flag).intValue() == 1);
             }
             return rawRows;
 
@@ -823,6 +870,74 @@ public class ReportService {
                     rows.add(map);
                 }
                 yield rows;
+            }
+
+            case "income_by_category" -> {
+                StringBuilder whereClause = new StringBuilder("""
+                     WHERE t.income = 1
+                       AND COALESCE(t.opening_balance, 0) = 0
+                       AND t.parent_id IS NULL
+                     """);
+
+                List<Object> args = new ArrayList<>();
+                appendUserFilters(whereClause, args, userParams, false);
+
+                String sql = """
+                     WITH base AS (
+                         SELECT
+                             COALESCE(parent_ic.name, ic.name, 'Без категории') AS category_name,
+                             CASE WHEN parent_ic.id IS NOT NULL THEN ic.name ELSE '' END AS sub_category_name,
+                             SUM(CASE WHEN t.payment_method = 'CASH' THEN t.amount ELSE 0 END) AS raw_cash,
+                             SUM(CASE WHEN t.payment_method = 'NON_CASH' THEN t.amount ELSE 0 END) AS raw_non_cash,
+                             SUM(t.amount) AS raw_amount
+                         FROM transactions t
+                         LEFT JOIN income_categories ic ON t.income_category_id = ic.id
+                         LEFT JOIN income_categories parent_ic ON ic.parent_id = parent_ic.id
+                     """ + whereClause + """
+                         GROUP BY
+                             COALESCE(parent_ic.name, ic.name, 'Без категории'),
+                             CASE WHEN parent_ic.id IS NOT NULL THEN ic.name ELSE '' END
+                         HAVING ROUND(raw_amount, 2) > 0
+                     ),
+                     unioned AS (
+                         SELECT
+                             category_name,
+                             '' AS sub_category_name,
+                             CAST(ROUND(SUM(raw_cash), 0) AS INTEGER) AS cash_amount,
+                             CAST(ROUND(SUM(raw_non_cash), 0) AS INTEGER) AS non_cash_amount,
+                             CAST(ROUND(SUM(raw_amount), 0) AS INTEGER) AS amount,
+                             0 AS is_sub
+                         FROM base
+                         GROUP BY category_name
+                         UNION ALL
+                         SELECT
+                             category_name,
+                             sub_category_name,
+                             CAST(ROUND(raw_cash, 0) AS INTEGER) AS cash_amount,
+                             CAST(ROUND(raw_non_cash, 0) AS INTEGER) AS non_cash_amount,
+                             CAST(ROUND(raw_amount, 0) AS INTEGER) AS amount,
+                             1 AS is_sub
+                         FROM base
+                         WHERE sub_category_name <> ''
+                     )
+                     SELECT
+                         category_name,
+                         sub_category_name,
+                         cash_amount,
+                         non_cash_amount,
+                         amount,
+                         is_sub,
+                         SUM(CASE WHEN is_sub = 0 THEN cash_amount ELSE 0 END) OVER() AS totalCash,
+                         SUM(CASE WHEN is_sub = 0 THEN non_cash_amount ELSE 0 END) OVER() AS totalNonCash,
+                         SUM(CASE WHEN is_sub = 0 THEN amount ELSE 0 END) OVER() AS totalAmount
+                     FROM unioned
+                     ORDER BY
+                         category_name ASC,
+                         is_sub ASC,
+                         sub_category_name ASC
+                     """;
+
+                yield jdbcTemplate.queryForList(sql, args.toArray());
             }
 
             case "income_statement" -> {
@@ -1017,7 +1132,7 @@ public class ReportService {
                         LEFT JOIN expense_categories parent_ec ON ec.parent_id = parent_ec.id
                         LEFT JOIN projects p ON t.project_id = p.id
                         WHERE COALESCE(t.opening_balance, 0) = 0
-                          AND NOT (t.income = 0 AND t.parent_id IS NULL AND LOWER(TRIM(COALESCE(ec.name, ''))) = 'подотчет')
+                          AND NOT (t.income = 0 AND t.parent_id IS NULL AND TRIM(COALESCE(ec.name, '')) IN ('Подотчет', 'подотчет'))
                         """);
 
                 List<Object> args = new ArrayList<>();
@@ -1028,9 +1143,17 @@ public class ReportService {
                 }
 
                 if (!searchQuery.isEmpty()) {
-                    sql.append(" AND LOWER(COALESCE(t.comment, '')) LIKE ?");
-                    args.add("%" + searchQuery.toLowerCase(Locale.ROOT) + "%");
+                    String lower = searchQuery.toLowerCase(Locale.ROOT);
+                    String capitalized = lower.substring(0, 1).toUpperCase(Locale.ROOT) + lower.substring(1);
+                    String upper = searchQuery.toUpperCase(Locale.ROOT);
+
+                    sql.append(" AND (COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ? OR COALESCE(t.comment, '') LIKE ?)");
+                    args.add("%" + searchQuery + "%");
+                    args.add("%" + lower + "%");
+                    args.add("%" + capitalized + "%");
+                    args.add("%" + upper + "%");
                 }
+
 
                 sql.append(" ORDER BY t.date DESC, t.id DESC");
                 yield jdbcTemplate.queryForList(sql.toString(), args.toArray());

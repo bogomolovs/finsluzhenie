@@ -32,16 +32,24 @@ function openEditModal(btn) {
 
     const subCatGroup = document.getElementById('editExpenseSubCatGroup');
     const subCatSelect = document.getElementById('editSubCat');
+    const incomeSubCatGroup = document.getElementById('editIncomeSubCatGroup');
+    const incomeSubCatSelect = document.getElementById('editIncomeSubCat');
     const editProjectGroup = document.getElementById('editProjectGroup');
     const editProject = document.getElementById('editProject');
 
     document.getElementById('editIncomeCatGroup').style.display = isIncome ? 'block' : 'none';
+    if (incomeSubCatGroup) incomeSubCatGroup.style.display = isIncome ? 'block' : 'none';
     document.getElementById('editExpenseCatGroup').style.display = isIncome ? 'none' : 'block';
     if (subCatGroup) subCatGroup.style.display = (isIncome || hasChildren) ? 'none' : 'block';
     if (editProjectGroup) editProjectGroup.style.display = isIncome ? 'none' : 'block';
 
     if (isIncome) {
         incomeCatSelect.value = btn.dataset.incomecat || '';
+        if (typeof onEditIncomeCategoryChange === 'function') {
+            onEditIncomeCategoryChange(btn.dataset.incomecat || '', btn.dataset.incomesubcat || '');
+        } else if (incomeSubCatSelect) {
+            incomeSubCatSelect.value = btn.dataset.incomesubcat || '';
+        }
         if (subCatSelect) subCatSelect.value = '';
         if (editProject) editProject.value = '';
     } else {
@@ -51,7 +59,8 @@ function openEditModal(btn) {
         } else if (subCatSelect) {
             subCatSelect.value = btn.dataset.subcat || '';
         }
-        if (editProject) editProject.value = btn.dataset.project || '';
+        if (incomeSubCatSelect) incomeSubCatSelect.value = '';
+        if (editProject) editProject.value = '';
     }
 
     // Поле выбора счета доступно всегда (в том числе для записи "Подотчет")

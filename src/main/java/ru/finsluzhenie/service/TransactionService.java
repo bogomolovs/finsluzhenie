@@ -211,8 +211,15 @@ public class TransactionService {
             }
         }
 
-        Set<Long> usedIncomeCategoryIds = transactionRepo.findAllUsedIncomeCategoryIds();
         Set<Long> usedProjectIds = transactionRepo.findUsedProjectIds();
+        Set<Long> usedIncomeCategoryIds = new HashSet<>(transactionRepo.findAllUsedIncomeCategoryIds());
+
+        for (IncomeCategory sub : incomeCategoryRepo.findByParentIsNotNullAndActiveTrueOrderByNameAsc()) {
+            if (usedIncomeCategoryIds.contains(sub.getId()) && sub.getParent() != null) {
+                usedIncomeCategoryIds.add(sub.getParent().getId());
+            }
+        }
+
 
         return new AdvanceMeta(advancesWithChildren, closedAdvances, usedExpenseCategoryIds, usedIncomeCategoryIds, usedProjectIds);
     }

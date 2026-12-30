@@ -223,6 +223,9 @@ public class MainController {
         if (accessDenied) {
             model.addAttribute("errorMsg", "Недостаточно прав: ваша учётная запись работает в режиме только для просмотра и отчётов.");
         }
+        //Передача раздельных списков прихода
+        model.addAttribute("incomeCategories", categoryService.getActiveRootIncomeCategories());
+        model.addAttribute("incomeSubCategories", categoryService.getActiveIncomeSubCategories());
 
         return "index";
     }
@@ -235,10 +238,12 @@ public class MainController {
                             @RequestParam BigDecimal amount,
                             @RequestParam LocalDate date,
                             @RequestParam(required = false) Long incomeCategoryId,
+                            @RequestParam(required = false) Long incomeSubCategoryId,
                             @RequestParam(required = false) String comment,
                             RedirectAttributes ra) {
         try {
-            LocalDate savedDate = transactionService.addIncome(paymentMethod, amount, date, incomeCategoryId, comment);
+            Long effectiveIncomeCatId = (incomeSubCategoryId != null) ? incomeSubCategoryId : incomeCategoryId;
+            LocalDate savedDate = transactionService.addIncome(paymentMethod, amount, date, effectiveIncomeCatId, comment);
             ra.addFlashAttribute("lastPaymentMethod", paymentMethod);
             ra.addFlashAttribute("today", savedDate);
         } catch (IllegalArgumentException e) {
@@ -246,6 +251,7 @@ public class MainController {
         }
         return "redirect:/";
     }
+
 
     /**
      * Обрабатывает форму внесения нового расхода и запоминает выбранный счёт и дату в Flash-атрибутах.
@@ -288,11 +294,15 @@ public class MainController {
                                   @RequestParam(defaultValue = "false") boolean asc,
                                   @RequestParam(required = false) Long incomeCategoryId,
                                   @RequestParam(required = false) Long projectId,
+                                  @RequestParam(required = false) Long incomeSubCategoryId,
                                   RedirectAttributes ra) {
 
         try {
+            // Если пользователь при редактировании прихода выбрал подкатегорию (incomeSubCategoryId != null), в базу сохранится именно она
+            // Если подкатегория не выбрана (incomeSubCategoryId == null), сохранится родительская категория прихода (incomeCategoryId).
             Long effectiveCategoryId = (subCategoryId != null) ? subCategoryId : categoryId;
-            transactionService.editTransaction(id, paymentMethod, amount, date, effectiveCategoryId, incomeCategoryId, projectId, comment);
+            Long effectiveIncomeCategoryId = (incomeSubCategoryId != null) ? incomeSubCategoryId : incomeCategoryId;
+            transactionService.editTransaction(id, paymentMethod, amount, date, effectiveCategoryId, effectiveIncomeCategoryId, projectId, comment);
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("errorMsg", e.getMessage());
         }
@@ -513,62 +523,7 @@ public class MainController {
     }
 
     // ==================== УПРАВЛЕНИЕ КАТЕГОРИЯМИ И ПОДКАТЕГОРИЯМИ (JSON API) ====================
-
-    @PostMapping("/api/categories/add")
-    @ResponseBody
-    public ResponseEntity<?> addCategoryOrSubJson(@RequestParam String name,
-                                                  @RequestParam(required = false) Long parentId) {
-        try {
-            categoryService.addExpenseCategoryOrSub(name, parentId);
-            return ResponseEntity.ok(buildCategoriesJsonResponse("Запись «" + name.trim() + "» добавлена."));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/api/categories/edit/{id}")
-    @ResponseBody
-    public ResponseEntity<?> editCategoryOrSubJson(@PathVariable Long id,
-                                                   @RequestParam String name) {
-        try {
-            categoryService.editExpenseCategory(id, name);
-            return ResponseEntity.ok(buildCategoriesJsonResponse("Название обновлено на «" + name.trim() + "»."));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/api/categories/delete/{id}")
-    @ResponseBody
-    public ResponseEntity<?> deleteCategoryOrSubJson(@PathVariable Long id) {
-        try {
-            categoryService.deleteExpenseCategory(id);
-            return ResponseEntity.ok(buildCategoriesJsonResponse("Запись удалена."));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/api/categories/move/{id}")
-    @ResponseBody
-    public ResponseEntity<?> moveSubCategoryJson(@PathVariable Long id,
-                                                 @RequestParam Long targetParentId) {
-        try {
-            categoryService.moveSubCategoryForCurrentYear(id, targetParentId);
-            return ResponseEntity.ok(buildCategoriesJsonResponse("Подкатегория перенесена для операций текущего года."));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    private Map<String, Object> buildCategoriesJsonResponse(String message) {
-        return Map.of(
-                "message", message,
-                "categories", categoryService.getActiveRootExpenseCategories(),
-                "subCategories", categoryService.getActiveSubCategories(),
-                "usedIds", transactionService.getJournalMetadata().usedExpenseCategoryIds()
-        );
-    }
+    // переехало в контроллер CategoryController(* REST-контроллер управления двухуровневыми справочниками категорий) расходов (/api/categories/...) и приходов (/api/income-categories/...).
 
 
     // ==================== ДЕТАЛИЗАЦИЯ ПОДОТЧЁТОВ ====================

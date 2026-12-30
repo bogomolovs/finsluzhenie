@@ -72,9 +72,6 @@ public class Transaction {
         }
         return this.expenseCategory.getFullTitle();
     }
-
-
-
     public Transaction() {}
 
     public Long getId() { return id; }
@@ -99,5 +96,12 @@ public class Transaction {
     public void setParentTransaction(Transaction parentTransaction) { this.parentTransaction = parentTransaction; }
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
+
+    /** Возвращает полное отображаемое название категории прихода для журнала: «Категория → Подкатегория» или просто «Категория». */
+    @Transient
+    public String getIncomeCategoryDisplayName() {
+        return (this.incomeCategory != null) ? this.incomeCategory.getFullTitle() : "—";
+    }
+
 
 }

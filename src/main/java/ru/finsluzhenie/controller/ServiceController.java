@@ -14,6 +14,7 @@ import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import ru.finsluzhenie.service.WeeklyReportScheduler;
 
 /**
  * Веб-контроллер сервисного обслуживания и администрирования.
@@ -28,10 +29,32 @@ import org.springframework.http.ResponseEntity;
 public class ServiceController {
 
     private final MaintenanceService maintenanceService;
+    private final WeeklyReportScheduler weeklyReportScheduler;
 
-    public ServiceController(MaintenanceService maintenanceService) {
+    public ServiceController(MaintenanceService maintenanceService,
+                             WeeklyReportScheduler weeklyReportScheduler) {
         this.maintenanceService = maintenanceService;
+        this.weeklyReportScheduler = weeklyReportScheduler;
     }
+
+    /**
+     * Запускает ручную отправку актуального отчёта о состоянии средств в закрытый Telegram-канал
+     * по нажатию кнопки на главной странице и возвращает пользователя обратно с уведомлением о результате.
+     *
+     * @param ra объект для передачи одноразового флеш-сообщения (успех или ошибка) после редиректа
+     * @return перенаправление на главную страницу приложения ({@code redirect:/})
+     */
+    @PostMapping("/telegram-report")
+    public String sendTelegramReportNow(RedirectAttributes ra) {
+        try {
+            weeklyReportScheduler.sendWeeklyBalanceReport();
+            ra.addFlashAttribute("successMsg", "✅ Отчёт о состоянии средств отправлен в Telegram-канал.");
+        } catch (Exception e) {
+            ra.addFlashAttribute("errorMsg", "❌ Ошибка отправки отчёта в Telegram: " + e.getMessage());
+        }
+        return "redirect:/";
+    }
+
 
     /**
      * Формирует и отправляет пользователю зашифрованный AES-256 ZIP-архив базы данных.

@@ -1,8 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://thymeleaf.org"
-      lang="ru">
+<html xmlns:th="http://thymeleaf.org" lang="ru">
 <head>
-    <th:block th:replace="~{fragments/head :: commonHead('Система учета')}"></th:block>
+    <th:block th:replace="~{fragments/head :: commonHead('Главная страница - Система учета')}"></th:block>
 </head>
 <body>
 
@@ -17,9 +16,6 @@
     <div th:if="${param.fileMissing}" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;">
         ❌ Запрошенный файл пока не загружен на сервер или страница не найдена.
     </div>
-    <!--  -->
-    <div th:if="${errorMsg}" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;" th:text="${errorMsg}"></div>
-    <div th:if="${successMsg}" style="background:#dcfce7; color:#15803d; border:1px solid #4ade80; padding:12px 16px; border-radius:6px; margin-bottom:16px; font-weight:600;" th:text="${successMsg}"></div>
 
     <!-- Карточки текущих остатков -->
     <div class="row">
@@ -86,18 +82,32 @@
                                 <input type="date" name="date" th:value="${today}" th:max="${currentDate}" required>
                             </div>
                         </div>
-                        <label>Тип прихода (категория)</label>
-                        <div style="display: flex; gap: 8px; align-items: stretch; margin-bottom: 12px;">
-                            <select name="incomeCategoryId" style="flex: 1; margin-bottom: 0;">
-                                <option value="">— Не указан —</option>
-                                <option th:each="cat : ${incomeCategories}"
-                                        th:value="${cat.id}"
-                                        th:text="${cat.name}"></option>
-                            </select>
+                        <div style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 12px; flex-wrap: wrap;">
+                            <div style="flex: 1; min-width: 150px;">
+                                <label>Тип прихода: категория</label>
+                                <select id="incomeCategorySelect" name="incomeCategoryId" onchange="onIncomeCategoryChange(this.value)" style="width: 100%; margin-bottom: 0;">
+                                    <option value="">— Не указан —</option>
+                                    <option th:each="cat : ${incomeCategories}"
+                                            th:value="${cat.id}"
+                                            th:text="${cat.name}"></option>
+                                </select>
+                            </div>
+
+                            <div style="flex: 1; min-width: 150px;">
+                                <label>Тип прихода: подкатегория</label>
+                                <select id="incomeSubCategorySelect" name="incomeSubCategoryId" style="width: 100%; margin-bottom: 0;">
+                                    <option value="">— Без подкатегории —</option>
+                                    <option th:each="sub : ${incomeSubCategories}"
+                                            th:value="${sub.id}"
+                                            th:data-parent-id="${sub.parentId}"
+                                            th:text="${sub.name}"></option>
+                                </select>
+                            </div>
+
                             <button type="button"
-                                    onclick="document.getElementById('incomeCategoriesManageModal').style.display='flex'"
-                                    title="Редактировать типы прихода (категорий)"
-                                    style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #475569; cursor: pointer; font-size: 16px; padding: 0 12px; flex-shrink: 0;">
+                                    onclick="openIncomeCategoriesManageModal(document.getElementById('incomeCategorySelect').value)"
+                                    title="Редактировать категории и подкатегории прихода"
+                                    style="height: 38px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; color: #475569; cursor: pointer; font-size: 16px; padding: 0 12px; flex-shrink: 0;">
                                 ⚙
                             </button>
                         </div>
@@ -282,7 +292,7 @@
                         </span>
                         <span th:unless="${isAdvance}">
                             <span th:if="${t.isIncome()}"
-                                  th:text="${t.getIncomeCategory() != null ? t.getIncomeCategory().getName() : '—'}">—</span>
+                                  th:text="${t.incomeCategoryDisplayName}">—</span>
                             <span th:unless="${t.isIncome()}"
                                   th:text="${t.expenseCategoryDisplayName}">—</span>
                         </span>
@@ -316,7 +326,8 @@
                                     th:data-date="${t.date}"
                                     th:data-cat="${t.expenseCategory != null ? (t.expenseCategory.parentId != null ? t.expenseCategory.parentId : t.expenseCategory.id) : ''}"
                                     th:data-subcat="${t.expenseCategory != null && t.expenseCategory.parentId != null ? t.expenseCategory.id : ''}"
-                                    th:data-incomecat="${t.getIncomeCategory() != null ? t.getIncomeCategory().getId() : ''}"
+                                    th:data-incomecat="${t.getIncomeCategory() != null ? (t.getIncomeCategory().parentId != null ? t.getIncomeCategory().parentId : t.getIncomeCategory().id) : ''}"
+                                    th:data-incomesubcat="${t.getIncomeCategory() != null && t.getIncomeCategory().parentId != null ? t.getIncomeCategory().id : ''}"
                                     th:data-project="${t.project != null ? t.project.id : ''}"
                                     th:data-comment="${t.comment != null ? t.comment : ''}"
                                     th:data-has-children="${advancesWithChildren.contains(t.id)}"
@@ -390,6 +401,14 @@
                     title="Сервис"
                     style="background:transparent; border:none; font-size:20px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
                     onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">⚙</button>
+            <!-- Кнопка ручной отправки отчёта в Telegram-канал -->
+            <form th:action="@{/service/telegram-report}" method="post" style="display:inline; margin:0;"
+                  onsubmit="return confirm('Отправить текущий отчёт о состоянии средств в Telegram-канал?');">
+                <button type="submit"
+                        title="Отправить отчёт о состоянии средств в Telegram"
+                        style="background:transparent; border:none; font-size:19px; color:#94a3b8; cursor:pointer; opacity:0.5; padding:4px 8px;"
+                        onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.5'">📨</button>
+            </form>
         </th:block>
 
         <!-- Кнопка скачивания внешнего просмотрщика LimeReport (доступна всем, включая режим просмотра) -->
@@ -576,11 +595,22 @@
                     <input id="editDate" type="date" name="date" th:max="${currentDate}" required>
                 </div>
             </div>
+
             <div class="form-group" id="editIncomeCatGroup" style="display:none;">
-                <label>Тип прихода</label>
-                <select id="editIncomeCat" name="incomeCategoryId">
+                <label>Тип прихода (категория)</label>
+                <select id="editIncomeCat" name="incomeCategoryId" onchange="onEditIncomeCategoryChange(this.value)">
                     <option value="">— Не указан —</option>
                     <option th:each="cat : ${incomeCategories}" th:value="${cat.id}" th:text="${cat.name}"></option>
+                </select>
+            </div>
+            <div class="form-group" id="editIncomeSubCatGroup" style="display:none;">
+                <label>Подкатегория прихода</label>
+                <select id="editIncomeSubCat" name="incomeSubCategoryId">
+                    <option value="">— Без подкатегории —</option>
+                    <option th:each="sub : ${incomeSubCategories}"
+                            th:value="${sub.id}"
+                            th:data-parent-id="${sub.parentId}"
+                            th:text="${sub.name}"></option>
                 </select>
             </div>
 
@@ -689,42 +719,48 @@
     </div>
 </div>
 
-<!-- Модальное окно управления типами прихода -->
-<div id="incomeCategoriesManageModal" onclick="if(event.target === this) this.style.display='none'" th:if="${#authorization.expression('hasRole(''CASHIER'')')}"
-     style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:900; justify-content:center; align-items:flex-start; padding:8vh 16px 24px; overflow-y:auto;">
-    <div class="card" style="width:100%; max-width:560px; margin:0; box-shadow:0 15px 35px rgba(0,0,0,0.2);">
+<!-- Двухколоночное модальное окно управления категориями (1-й уровень) и подкатегориями (2-й уровень) прихода -->
+<div id="incomeCategoriesManageModal"
+     th:data-used-ids="${#strings.listJoin(usedIncomeCategoryIds, ',')}"
+     onclick="if(event.target === this) this.style.display='none'" th:if="${#authorization.expression('hasRole(''CASHIER'')')}"
+     style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:1000; justify-content:center; align-items:flex-start; padding:5vh 16px 24px; overflow-y:auto;">
+
+    <div class="card" style="width:100%; max-width:860px; margin:0; box-shadow:0 15px 35px rgba(0,0,0,0.25);">
         <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; color: #16a34a; border-left: 4px solid #16a34a; background: #f0fdf4;">
-            <span>Редактирование типов прихода (категорий)</span>
+            <span>🗂 Справочник категорий и подкатегорий приходов</span>
             <button type="button" onclick="document.getElementById('incomeCategoriesManageModal').style.display='none'"
                     style="background:none; border:none; font-size:20px; cursor:pointer; color:#64748b; line-height:1;">✕</button>
         </div>
         <div class="card-body">
-            <form th:action="@{/income-category/add}" method="post" style="display:flex; gap:10px;">
-                <input type="text" name="name" placeholder="Название нового типа прихода..." required style="flex:1;">
-                <button type="submit" class="btn btn-green">Добавить тип</button>
-            </form>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
-                <div th:each="cat : ${incomeCategories}"
-                     th:with="isUsed=${usedIncomeCategoryIds.contains(cat.id)}"
-                     th:style="${isUsed}
-                        ? 'display:inline-flex; align-items:center; gap:6px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:5px 10px; font-size:13px; color:#64748b; cursor:not-allowed; user-select:none;'
-                        : 'display:inline-flex; align-items:center; gap:8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:5px 10px; font-size:13px;'"
-                     th:title="${isUsed} ? 'Нельзя изменить или удалить: к этому типу прихода привязаны операции' : ''">
-                    <span th:if="${isUsed}" style="font-size:12px;">🔒</span>
-                    <span th:text="${cat.name}"
-                          th:style="${isUsed} ? 'font-weight:500; color:#64748b;' : 'font-weight:500; color:#1e293b;'">Категория</span>
-                    <button th:if="${!isUsed}"
-                            type="button"
-                            th:data-id="${cat.id}"
-                            th:data-name="${cat.name}"
-                            onclick="openIncomeCatModal(this)"
-                            title="Редактировать или удалить"
-                            style="background:none; border:none; cursor:pointer; color:#475569; padding:0 2px; font-size:14px;">✎</button>
+            <div id="incomeCategoriesModalAlert" style="display:none; padding:8px 12px; border-radius:6px; font-size:13px; font-weight:600; margin-bottom:12px;"></div>
+
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:16px;">
+                <!-- ЛЕВАЯ КОЛОНКА: КАТЕГОРИИ ПРИХОДА 1-ГО УРОВНЯ -->
+                <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px;">
+                    <div style="font-weight:700; font-size:13.5px; color:#1e293b; margin-bottom:8px;">1. Категории прихода (1-й уровень)</div>
+                    <form onsubmit="submitAddIncomeCategoryOrSub(event, false)" style="display:flex; gap:6px; margin-bottom:10px;">
+                        <input type="text" id="newRootIncomeCatName" placeholder="Новая категория прихода..." required maxlength="150" style="flex:1; margin:0;">
+                        <button type="submit" class="btn btn-sm btn-green">+ Добавить</button>
+                    </form>
+                    <div id="rootIncomeCategoriesList" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto;"></div>
+                </div>
+
+                <!-- ПРАВАЯ КОЛОНКА: ПОДКАТЕГОРИИ ПРИХОДА -->
+                <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:12px;">
+                    <div id="incomeSubCategoriesHeader" style="font-weight:700; font-size:13.5px; color:#1e293b; margin-bottom:8px;">2. Подкатегории прихода</div>
+                    <form id="addIncomeSubCatForm" onsubmit="submitAddIncomeCategoryOrSub(event, true)" style="display:none; gap:6px; margin-bottom:10px;">
+                        <input type="text" id="newIncomeSubCatName" placeholder="Новая подкатегория прихода..." required maxlength="150" style="flex:1; margin:0;">
+                        <button type="submit" class="btn btn-sm btn-green">+ Добавить</button>
+                    </form>
+                    <div id="incomeSubCategoriesList" style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto;">
+                        <div style="color:#94a3b8; font-size:13px; text-align:center; padding:20px;">Выберите категорию слева</div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
 
 <!-- Всплывающее окно редактирования/удаления типа прихода -->
 <div id="incomeCatModal" th:if="${#authorization.expression('hasRole(''CASHIER'')')}" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); justify-content:center; align-items:center; z-index:999;">

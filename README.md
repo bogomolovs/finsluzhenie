@@ -1,6 +1,6 @@
 # ФинСлужение — Система оперативного финансового учёта
 
-![Version](https://img.shields.io/badge/Version-v2.4.0-blue)
+![Version](https://img.shields.io/badge/Version-v2.5.0-blue)
 ![DB Schema](https://img.shields.io/badge/DB%20Schema-v8-green)
 ![Java](https://img.shields.io/badge/Java-17%20LTS-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-brightgreen)
@@ -40,17 +40,19 @@
 
 ```text
 
+
 src/main/
 ├── java/ru/finsluzhenie/
-│   ├── config/          # Безопасность (SecurityConfig), защита входа, инициализация (DataInitializer) и аудит-лог
+├── config/          	 # Безопасность (SecurityConfig), защита входа, инициализация (DataInitializer), аудит-лог (ServiceTools) и глобальный перехватчик ошибок 404/500 (GlobalNotFoundHandler)
 │   ├── controller/      # MVC и REST-контроллеры:
+│   │   ├── CategoryController		 # AJAX-управление двухуровневыми справочниками категорий и подкатегорий расходов и приходов
 │   │   ├── MainController           # Главная страница, журнал операций, просмотрщик таблиц и обслуживание БД
 │   │   ├── AdvanceController        # Учёт и расшифровка подотчётных сумм
 │   │   ├── ReportController         # Отчёты, аналитика, поиск по описанию, экспорт в Excel и LimeReport
 │   │   ├── BudgetController         # Годовое планирование и контроль бюджетных лимитов (/budget)
 │   │   ├── UserController           # AJAX-управление учётными записями пользователей
 │   │   └── UiPreferencesController  # Сохранение персональной ширины колонок журнала по пользователям и устройствам
-│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService, BudgetService, UniversalLimeReportService)
+│   ├── service/         # Бизнес-логика (TransactionService, CategoryService, ReportService, PeriodLockService, MaintenanceService, UserService, BudgetService, UniversalLimeReportService, TelegramNotificationService, WeeklyReportScheduler — еженедельная сводка остатков по расписанию)
 │   ├── model/           # Сущности предметной области (Transaction, ExpenseCategory, IncomeCategory, AppUser, UserRole, SystemSetting, Project, BudgetGroup)
 │   └── repository/      # Слой доступа к данным и SQL-агрегации (Spring Data JPA, включая ProjectRepository и BudgetGroupRepository)
 └── resources/
@@ -85,6 +87,8 @@ src/main/
 | `app.security.max-attempts` | Лимит неудачных попыток входа до блокировки (по умолчанию `5`) |
 | `app.security.login-block-minutes` | Длительность блокировки IP в минутах (по умолчанию `4320` = 72 часа) |
 | `app.security.reset-inactive-minutes` | Время бездействия до сброса счётчика ошибок (по умолчанию `30` мин) |
+| `APP_TELEGRAM_BOT_TOKEN` | Секретный токен Telegram-бота для отправки сводок (env) |
+| `APP_TELEGRAM_CHAT_ID` | Числовой идентификатор закрытого Telegram-канала (env) |
 ---
 
 ## Развёртывание на сервере (VPS)
@@ -96,6 +100,14 @@ src/main/
 ---
 
 ## История развития (Changelog)
+
+### v2.5.0 — Двухуровневые приходы, печать LimeReport и сводки в Telegram
+
+* **Иерархия категорий прихода:** добавлены подкатегории 2-го уровня (`Категория → Подкатегория`), двухколоночное окно настройки и каскадные списки при вводе и редактировании операций.
+* **Новый отчёт по приходам:** добавлен сводный блок приходов по группам с кликабельной детализацией по лупе и выгрузкой в limeReport`.
+* **Печатные формы и оптимизация SQL:** настроены шаблоны LimeReport для отчётов по категориям, проектам и поиска по описанию с кириллическим поиском без учёта регистра.
+* **Уведомления в Telegram:** добавлен сервис отправки отчета в закрытый канал по расписанию, и кнопка ручной отправки (на главной странице).
+* **Обработка ошибок и интерфейс:** добавлен глобальный перехватчик 404/500 с уведомлениями.
 
 ### v2.4.0 — Новые возможности
 * **Двухуровневый справочник категорий и подкатегорий расходов (`Категория → Подкатегория`)** с каскадным выбором в операциях, подотчётах и проекциях (`/budget`).
@@ -139,7 +151,7 @@ src/main/
 ---
 
 ## Актуальная версия
-* **Версия ПО:** `v2.4.0`
+* **Версия ПО:** `v2.5.0`
 * **Схема БД:** `v8` (ожидается `v8`)
 
 ## Лицензия

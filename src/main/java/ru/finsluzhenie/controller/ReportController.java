@@ -97,6 +97,9 @@ public class ReportController {
         model.addAttribute("projectDetailExpenses", data.projectDetailExpenses());
         model.addAttribute("totalProjectExpense", data.totalProjectExpense());
 
+        model.addAttribute("hierarchicalIncomeByCategory", data.hierarchicalIncomeByCategory());
+
+
 
         return "reports";
     }

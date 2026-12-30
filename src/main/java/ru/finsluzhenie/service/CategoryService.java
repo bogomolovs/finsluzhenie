@@ -397,6 +397,66 @@ public class CategoryService {
         projectRepo.save(new Project(cleanName, cleanComment));
         serviceTools.log("Справочник проектов: добавлен новый проект «" + cleanName + "»");
     }
+    /** Возвращает только активные родительские категории прихода (1-й уровень). */
+    @Transactional(readOnly = true)
+    public List<IncomeCategory> getActiveRootIncomeCategories() {
+        List<IncomeCategory> roots = incomeCategoryRepo.findByParentIsNullAndActiveTrueOrderByNameAsc();
+        return (roots != null) ? roots : Collections.emptyList();
+    }
+
+    /** Возвращает все активные подкатегории прихода (2-й уровень). */
+    @Transactional(readOnly = true)
+    public List<IncomeCategory> getActiveIncomeSubCategories() {
+        List<IncomeCategory> subs = incomeCategoryRepo.findByParentIsNotNullAndActiveTrueOrderByNameAsc();
+        return (subs != null) ? subs : Collections.emptyList();
+    }
+
+    /**
+     * Добавляет новую категорию прихода (1-й уровень, если {@code parentId == null})
+     * или новую подкатегорию прихода (2-й уровень, если {@code parentId != null}).
+     */
+    @Transactional
+    public void addIncomeCategoryOrSub(String name, Long parentId) {
+        String cleanName = (name != null) ? name.trim() : "";
+        if (cleanName.isEmpty()) {
+            throw new IllegalArgumentException("Название не может быть пустым!");
+        }
+
+        if (parentId == null) {
+            Optional<IncomeCategory> existingOpt = incomeCategoryRepo.findByParentIsNullAndNameIgnoreCase(cleanName);
+            if (existingOpt.isPresent()) {
+                IncomeCategory existing = existingOpt.get();
+                if (!existing.isActive()) {
+                    existing.setActive(true);
+                    incomeCategoryRepo.save(existing);
+                    serviceTools.log("Справочник приходов: восстановлена категория «" + cleanName + "»");
+                    return;
+                }
+                throw new IllegalArgumentException("Категория прихода «" + cleanName + "» уже существует!");
+            }
+            incomeCategoryRepo.save(new IncomeCategory(cleanName, null));
+            serviceTools.log("Справочник приходов: добавлена категория «" + cleanName + "»");
+        } else {
+            IncomeCategory parent = incomeCategoryRepo.findById(parentId)
+                    .orElseThrow(() -> new IllegalArgumentException("Родительская категория прихода не найдена."));
+            if (!parent.isRootCategory()) {
+                throw new IllegalArgumentException("Подкатегорию можно привязать только к категории 1-го уровня!");
+            }
+            Optional<IncomeCategory> existingOpt = incomeCategoryRepo.findByParent_IdAndNameIgnoreCase(parentId, cleanName);
+            if (existingOpt.isPresent()) {
+                IncomeCategory existing = existingOpt.get();
+                if (!existing.isActive()) {
+                    existing.setActive(true);
+                    incomeCategoryRepo.save(existing);
+                    serviceTools.log("Справочник приходов: восстановлена подкатегория «" + parent.getName() + " → " + cleanName + "»");
+                    return;
+                }
+                throw new IllegalArgumentException("Подкатегория «" + cleanName + "» уже есть в категории «" + parent.getName() + "»!");
+            }
+            incomeCategoryRepo.save(new IncomeCategory(cleanName, parent));
+            serviceTools.log("Справочник приходов: добавлена подкатегория «" + parent.getName() + " → " + cleanName + "»");
+        }
+    }
 
     /**
      * Обновляет название и комментарий проекта (если к нему ещё не привязаны операции).

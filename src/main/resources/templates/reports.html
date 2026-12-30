@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru" xmlns:th="http://thymeleaf.org">
 <head>
-    <th:block th:replace="~{fragments/head :: commonHead('Система учета')}"></th:block>
+    <th:block th:replace="~{fragments/head :: commonHead('Отчеты - Система учета')}"></th:block>
     <style>
         /* Сетка и карточки сводки за текущий месяц */
         .balance-grid {
@@ -143,6 +143,8 @@
         </div>
     </div>
 
+    <!-- Разделитель -->
+    <div class="no-print" style="margin: 10px 0 10px 0; border-top: 2px dashed #cbd5e1;"></div>
 
     <!-- Остатки на начало каждого месяца -->
     <div class="card collapsed"
@@ -274,14 +276,14 @@
 
     <!-- Разделитель -->
     <div style="font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; margin: 18px 0 10px 22px;">
-        📊 Движение денежных средств за период
+        📊 Движение денежных средств за период (отчеты прихода: 1.1, 1.2 и отчеты расхода 2.1 и 2.2)
     </div>
 
     <!-- БЛОК 1: ОТЧЕТ ПО ПРИХОДУ -->
     <div class="card collapsed" th:if="${section == 'ALL' or section == 'INCOME'}">
         <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
              style="color: #16a34a; border-left: 4px solid #16a34a; background: #f0fdf4; flex-wrap: wrap; gap: 8px;">
-            <span><span class="toggle-arrow">▸</span> 1. Отчет прихода средств</span>
+            <span><span class="toggle-arrow">▸</span> 1.1 Отчет прихода средств</span>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
 
                 <span style="font-size: 13px; font-weight: 500; color: #15803d; white-space: nowrap;">
@@ -336,7 +338,7 @@
                         th:style="${inc.paymentMethod.name() == 'NON_CASH'} ? 'background-color: #f0f7ff;' : ''">
                         <td style="white-space: nowrap;" th:data-sort-val="${inc.date}" th:text="${#temporals.format(inc.date, 'dd-MM-yyyy')}"></td>
                         <td style="white-space: nowrap;" th:data-sort-val="${inc.paymentMethod.title}" th:text="${inc.paymentMethod.title}"></td>
-                        <td style="white-space: nowrap;" th:text="${inc.incomeCategory != null ? inc.incomeCategory.name : '—'}"></td>
+                        <td style="white-space: nowrap;" th:text="${inc.incomeCategoryDisplayName}"></td>
                         <td th:text="${inc.comment != null && !inc.comment.isEmpty() ? inc.comment : '—'}"></td>
                         <td class="text-right" style="font-weight: 600; white-space: nowrap;"
                             th:data-sort-val="${inc.amount}"
@@ -361,7 +363,6 @@
                 </table>
             </div>
 
-
             <!-- Панель переключения страниц (появится автоматически, если записей > 20) -->
             <div id="incomePagination" class="no-print"
                  style="display:none; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid #e2e8f0; background:#f8fafc;">
@@ -372,11 +373,79 @@
         </div>
     </div>
 
+    <!-- БЛОК 1.2: СВОДКА ПРИХОДОВ ПО ТИПАМ/КАТЕГОРИЯМ -->
+    <div class="card collapsed" style="margin-top: 5px;" th:if="${section == 'ALL' or section == 'INCOME'}">
+        <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
+             style="color: #16a34a; border-left: 4px solid #16a34a; background: #f0fdf4; flex-wrap: wrap; gap: 8px;">
+            <span><span class="toggle-arrow">▸</span> 1.2 Отчет прихода средств по типам/категориям</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+             <span style="font-size: 13px; font-weight: 500; color: #15803d;">
+                 всего: <strong th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
+             </span>
+                <span style="font-size: 13px; font-weight: 600;"
+                      th:text="'(' + ${#lists.size(hierarchicalIncomeByCategory)} + ' поз.)'">(0 поз.)</span>
+                <button type="button" class="btn btn-sm card-print-btn"
+                        onclick="event.stopPropagation(); printSingleCard(this)"
+                        title="Распечатать только этот отчет"
+                        style="background:#fff; border:1px solid #86efac; color:#15803d; padding:2px 8px;">🖨</button>
+                <a th:href="@{/reports/limereport(
+                     startDate=${startDate},
+                     endDate=${endDate},
+                     paymentMethod=${selectedMethod != null ? selectedMethod.name() : ''},
+                     formName='income_by_category')}"
+                   onclick="event.stopPropagation();"
+                   class="btn btn-sm card-print-btn"
+                   title="Скачать пакет для LimeReport (income_by_category.lrd)"
+                   style="background:#fff; border:1px solid #86efac; padding:2px 6px; display:inline-flex; align-items:center; justify-content:center;">
+                    <img src="/lrd_logo.png" alt="LimeReport" style="height:16px; width:16px; object-fit:contain; display:block;">
+                </a>
+            </div>
+        </div>
+
+        <div class="collapsible-body">
+            <table id="incomeByCategoryTable">
+                <thead>
+                <tr>
+                    <th>Тип/категория прихода</th>
+                    <th class="text-right">Поступило за период</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#lists.isEmpty(hierarchicalIncomeByCategory)}">
+                    <td colspan="2" style="text-align:center; color:#888;">За выбранный период поступлений нет</td>
+                </tr>
+                <tr th:each="row : ${hierarchicalIncomeByCategory}"
+                    th:data-cat="${row.filterKey}"
+                    th:data-has-children="${row.hasChildren}"
+                    onclick="openIncomeCategoryDetails(this)"
+                    th:style="${row.hasChildren} ? 'cursor: pointer; background-color: #f8fafc; font-weight: 600;' : 'cursor: pointer;'"
+                    title="Нажмите, чтобы посмотреть детализацию приходов по датам и суммам">
+                    <td th:style="${row.isSubCategory} ? 'padding-left: 28px; color: #64748b;' : 'color: #334155;'">
+                        <span th:if="${row.isSubCategory}" style="color: #94a3b8; margin-right: 4px;">↳</span>
+                        <span th:text="${row.displayName}"
+                              th:style="${row.hasChildren} ? 'font-weight: 600; color: #334155;' : 'color: #334155; font-weight: 500;'">Категория</span>
+                        <span style="font-size: 11px; color: #16a34a; margin-left: 6px;">🔍</span>
+                    </td>
+                    <td class="text-right"
+                        th:style="${row.isSubCategory} ? 'font-weight: 400; color: #64748b; white-space: nowrap;' : 'font-weight: 600; color: #15803d; white-space: nowrap;'"
+                        th:text="${#numbers.formatDecimal(row.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</td>
+                </tr>
+                </tbody>
+                <tbody th:unless="${#lists.isEmpty(hierarchicalIncomeByCategory)}">
+                <tr style="font-weight:bold; background:#f8fafc; border-top: 2px solid #cbd5e1;">
+                    <td>Итого приход:</td>
+                    <td class="text-right" style="white-space: nowrap; color: #15803d;" th:text="${#numbers.formatDecimal(totalIncome, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- БЛОК 2: Отчет по расходу средств -->
     <div class="card collapsed" style="margin-top: 5px;" th:if="${section == 'ALL' or section == 'EXPENSE'}">
         <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
              style="color: #dc2626; border-left: 4px solid #dc2626; background: #fef2f2; flex-wrap: wrap; gap: 8px;">
-            <span><span class="toggle-arrow">▸</span> 2. Отчет расхода средств</span>
+            <span><span class="toggle-arrow">▸</span> 2.1 Отчет расхода средств</span>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <span style="font-size: 13px; font-weight: 500; color: #b91c1c;">
                     всего: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
@@ -463,7 +532,7 @@
     <div class="card collapsed" style="margin-top: 5px;" th:if="${section == 'ALL' or section == 'EXPENSE'}">
     <div class="card-header collapsible-header" onclick="toggleReportCard(this)"
              style="color: #dc2626; border-left: 4px solid #dc2626; background: #fef2f2; flex-wrap: wrap; gap: 8px;">
-            <span><span class="toggle-arrow">▸</span> 3. Отчет расхода средств по типам/категориям</span>
+            <span><span class="toggle-arrow">▸</span> 2.2 Отчет расхода средств по типам/категориям</span>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <span style="font-size: 13px; font-weight: 500; color: #b91c1c;">
                     всего: <strong th:text="${#numbers.formatDecimal(totalExpense, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'">0.00 ₽</strong>
@@ -717,7 +786,7 @@
     <div style="background:#fff; width:100%; max-width:640px; border-radius:10px; box-shadow:0 15px 35px rgba(0,0,0,0.2); overflow:hidden;">
         <div style="display:flex; justify-content:space-between; align-items:center; padding:14px 18px; background:#fef2f2; border-bottom:2px solid #dc2626; border-left:4px solid #dc2626;">
             <div style="font-weight:700; font-size:16px; color:#dc2626;">
-                Детализация: <span id="modalCatTitle"></span>
+                Детализация. <span id="modalCatTitle"></span>
             </div>
             <button type="button" onclick="closeCategoryDetails()"
                     style="background:none; border:none; font-size:20px; cursor:pointer; color:#64748b; line-height:1;">✕</button>
@@ -760,18 +829,39 @@
          th:data-raw="${exp.amount}">
     </div>
 </div>
+<!-- Скрытый справочник операций для отчёта приходов по типам/категориям -->
+<div id="hiddenIncomesData" style="display:none;">
+    <div th:each="inc : ${incomes}"
+         class="inc-item"
+         th:data-cat="${inc.incomeCategory != null ? inc.incomeCategoryDisplayName : 'Без категории'}"
+         th:data-date="${#temporals.format(inc.date, 'dd-MM-yyyy')}"
+         th:data-pm="${inc.paymentMethod != null ? inc.paymentMethod.title : '—'}"
+         th:data-comment="${inc.comment != null ? inc.comment : ''}"
+         th:data-amount="${#numbers.formatDecimal(inc.amount, 1, 'WHITESPACE', 2, 'POINT')} + ' ₽'"
+         th:data-raw="${inc.amount}">
+    </div>
+</div>
 
 <script>
-    function openCategoryDetails(rowEl) {
+    function openIncomeCategoryDetails(rowEl) {
         const catName = rowEl.getAttribute('data-cat');
         const isGroup = rowEl.getAttribute('data-has-children') === 'true';
-        document.getElementById('modalCatTitle').textContent = catName;
+
+        const modalHeader = document.querySelector('#catDetailModal > div > div:first-child');
+        const modalTitleEl = document.getElementById('modalCatTitle');
+        if (modalHeader) {
+            modalHeader.style.background = '#f0fdf4';
+            modalHeader.style.borderBottomColor = '#16a34a';
+            modalHeader.style.borderLeftColor = '#16a34a';
+            modalHeader.firstElementChild.style.color = '#16a34a';
+        }
+        modalTitleEl.textContent = 'Приход: ' + catName;
 
         const tbody = document.getElementById('modalCatBody');
         tbody.innerHTML = '';
 
         let sum = 0;
-        const items = document.querySelectorAll('#hiddenExpensesData .exp-item');
+        const items = document.querySelectorAll('#hiddenIncomesData .inc-item');
         items.forEach(item => {
             const itemCat = item.getAttribute('data-cat') || '';
             const isMatch = (itemCat === catName) || itemCat.startsWith(catName + ' → ');
@@ -793,11 +883,11 @@
                 }
 
                 tr.innerHTML = `
-                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-date')}</td>
-                    <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-pm')}</td>
-                    <td style="padding:8px; color:#475569;">${descHtml}</td>
-                    <td style="padding:8px; text-align:right; font-weight:600; white-space:nowrap;">${item.getAttribute('data-amount')}</td>
-                `;
+                 <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-date')}</td>
+                 <td style="padding:8px; white-space:nowrap;">${item.getAttribute('data-pm')}</td>
+                 <td style="padding:8px; color:#475569;">${descHtml}</td>
+                 <td style="padding:8px; text-align:right; font-weight:600; color:#15803d; white-space:nowrap;">${item.getAttribute('data-amount')}</td>
+             `;
                 tbody.appendChild(tr);
                 sum += parseFloat(item.getAttribute('data-raw') || '0');
             }
@@ -805,7 +895,6 @@
 
         const formattedSum = sum.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(',', '.') + ' ₽';
         document.getElementById('modalCatTotal').textContent = formattedSum;
-
         document.getElementById('catDetailModal').style.display = 'flex';
     }
 
