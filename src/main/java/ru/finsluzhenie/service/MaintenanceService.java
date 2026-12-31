@@ -51,6 +51,10 @@ public class MaintenanceService {
     @Value("${app.db.encryption-key}")
     private String encryptionKey;
 
+    // Актуальная версия ПО из pom.xml (например, 2.5.0)
+    @Value("${app.version:unknown}")
+    private String appVersion;
+
     private final DataSource dataSource;
     private final ServiceTools serviceTools;
     private final TransactionRepository transactionRepo;
@@ -73,14 +77,29 @@ public class MaintenanceService {
             throw new IllegalStateException("Файл базы данных не найден");
         }
 
-        // Принудительный сброс WAL-журнала, чтобы в архив попали самые свежие записи
+        String dbVersion = "0";
+        // Принудительный сброс WAL-журнала и чтение версии схемы БД из system_settings
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
             stmt.execute("PRAGMA wal_checkpoint(TRUNCATE);");
+            try (ResultSet rs = stmt.executeQuery("SELECT * FROM system_settings")) {
+                while (rs.next()) {
+                    String k = rs.getString(1);
+                    String v = rs.getString(2);
+                    if (k != null && v != null && k.toLowerCase().contains("version") && !v.isBlank()) {
+                        dbVersion = v.trim().replaceFirst("^[vV]", "");
+                        break;
+                    }
+                }
+            }
         } catch (Exception ignored) {}
 
+        String rawAppVer = (appVersion != null && !appVersion.isBlank()) ? appVersion.trim() : "unknown";
+        String appVerTag = rawAppVer.startsWith("v") || rawAppVer.startsWith("V") ? rawAppVer : "v" + rawAppVer;
+
         String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm"));
-        String zipName = "finsluzhenie_backup_" + ts + ".zip";
+        String zipName = "finsluzhenie_backup_" + appVerTag + "_db" + dbVersion + "_" + ts + ".zip";
+
         Path tempZip = Files.createTempFile("backup_", ".zip");
 
         try {
@@ -309,8 +328,11 @@ public class MaintenanceService {
      * @throws Exception при ошибке чтения таблиц из текущей базы данных SQLite
      */
     public BackupArchive exportToMysqlSql() throws Exception {
+
+        String rawAppVer = (appVersion != null && !appVersion.isBlank()) ? appVersion.trim() : "unknown";
+        String appVerTag = rawAppVer.startsWith("v") || rawAppVer.startsWith("V") ? rawAppVer : "v" + rawAppVer;
         String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm"));
-        String sqlFilename = "finsluzhenie_mysql_" + ts + ".sql";
+        String sqlFilename = "finsluzhenie_mysql_" + appVerTag + "_" + ts + ".sql";
 
         StringBuilder sql = new StringBuilder();
         sql.append("-- Экспорт базы данных «ФинСлужение» для загрузки в MySQL / MariaDB\n");

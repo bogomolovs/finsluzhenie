@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import ru.finsluzhenie.config.ServiceTools;
 
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -25,21 +27,23 @@ public class TelegramNotificationService {
 
     public TelegramNotificationService(@Value("${app.telegram.bot-token:}") String botToken,
                                        @Value("${app.telegram.chat-id:}") String chatId,
+                                       @Value("${app.telegram.proxy-host:127.0.0.1}") String proxyHost,
+                                       @Value("${app.telegram.proxy-port:0}") int proxyPort,
                                        ServiceTools serviceTools) {
         this.botToken = (botToken != null) ? botToken.trim() : "";
         this.chatId = (chatId != null) ? chatId.trim() : "";
         this.serviceTools = serviceTools;
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
+
+        HttpClient.Builder builder = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(8));
+
+        if (proxyPort > 0 && proxyHost != null && !proxyHost.isBlank()) {
+            builder.proxy(ProxySelector.of(new InetSocketAddress(proxyHost.trim(), proxyPort)));
+        }
+
+        this.httpClient = builder.build();
     }
 
-    /**
-     * Отправляет текстовое сообщение в настроенный закрытый Telegram-канал.
-     * Если токен или chat_id не заданы, отправка безопасно пропускается.
-     *
-     * @param message текст уведомления (поддерживает HTML-теги: <b>, <i>, <code>)
-     */
     public void sendMessage(String message) {
         if (botToken.isEmpty() || chatId.isEmpty() || message == null || message.isBlank()) {
             return;
@@ -53,7 +57,7 @@ public class TelegramNotificationService {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(Duration.ofSeconds(8))
                     .POST(HttpRequest.BodyPublishers.noBody())
                     .build();
 
